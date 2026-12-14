@@ -22,7 +22,7 @@ from pathlib import Path
 EXECUTABLES = ("vor", "vor-bench", "vor-probe", "vor-vision")
 TOOLS = ()
 FILES = ("requirements.txt", "LICENSE", "THIRD_PARTY_LICENSES", "README.md", "SECURITY.md")
-TREES = ("serve", "tools", "profiles", "integrations", "data/profiles", "data/draft-vocab", "data/bench", "docs")
+TREES = ("serve", "tools", "profiles", "models", "integrations", "data/profiles", "data/draft-vocab", "data/bench", "docs")
 EXEC_SUFFIXES = (".sh",)                       # scripts kept executable besides bin/
 EXEC_PATHS = ("integrations/claude-code/bin/", "integrations/claude-code/skill/scripts/vor_local.py")
 SKIP_DIRS = {"__pycache__", "tests", "img", "community", "assets"}   # docs/img, docs/community, docs/assets are web-only

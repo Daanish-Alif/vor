@@ -31,10 +31,32 @@ Each profile names the hardware it was tuned for, for example `c14-vram16gb-ram3
 
 ## Install (Linux, and Linux inside WSL2)
 
-You need an NVIDIA Ada GPU (RTX 40 series), about 140 GB of free disk on an NVMe SSD (62 GB download, 64 GB converted
-model file, build), and at least 32 GB of RAM.
+You need an NVIDIA Ada GPU (RTX 40 series) with the R580 driver or newer, at least 32 GB of RAM, Python 3.12+ with
+venv, and about 130 GB of free space on an NVMe SSD (62 GB download plus the 64 GB converted model; the download can be
+deleted afterwards).
 
-### 1. Prerequisites
+### One-command install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Daanish-Alif/vor/main/install.sh | bash
+```
+
+The installer checks the machine, then asks a few questions one at a time (install folder, prebuilt engine or build
+from source, model, launch profile, Claude Code skill), shows a summary, and only then installs. Everything goes into
+one folder (default `~/.local/share/vor`) plus the `vor` command in `~/.local/bin`. Nothing needs sudo. It downloads:
+
+- the VÖR engine from this repository's releases (about 60 MB, checksum-verified);
+- NVIDIA's CUDA runtime and cuBLAS from NVIDIA's official Python packages (pinned versions);
+- the server's Python packages (pinned, from PyPI);
+- the model from Hugging Face at a pinned revision. It is checksum-verified, converted on your machine, compared
+  tensor by tensor with the source, and then checksum-verified again.
+
+Run it again to upgrade or to resume an interrupted download. `bash install.sh --help` lists the options for scripted
+installs (`--yes`, `--dir`, `--gguf-dir`, `--profile`, and more).
+
+### Manual install (build from source)
+
+#### 1. Prerequisites
 
 - An NVIDIA driver of the R580 branch or newer. In WSL2, install the driver on **Windows** only; never install a Linux
   GPU driver inside WSL.
@@ -42,7 +64,7 @@ model file, build), and at least 32 GB of RAM.
   `sudo apt install build-essential cmake ninja-build python3-venv git`. CUDA comes from NVIDIA's Python packages
   (next step); no system CUDA install is needed.
 
-### 2. Build
+#### 2. Build
 
 ```sh
 git clone https://github.com/Daanish-Alif/vor && cd vor
@@ -55,7 +77,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt     # the ser
 bin/vor --version                                                       # v0.1.0-alpha.1
 ```
 
-### 3. Download and convert the model
+#### 3. Download and convert the model
 
 The source is Unsloth's `Qwen4-35B-A3B-GGUF`, quantization `UD-Q8_K_XL`, at a pinned revision:
 
@@ -78,7 +100,7 @@ sha256sum models/Qwen4-35B-A3B-UD-Q8_K_XL-exact.vor
 The conversion needs about 22 GB of RAM and a few minutes. `--verify` must end with `0 differ`. After that the GGUF
 files can be deleted.
 
-### 4. Run
+#### 4. Run
 
 ```sh
 bin/vor serve --config my.json      # my.json: see below

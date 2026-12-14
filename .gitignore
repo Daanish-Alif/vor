@@ -9,7 +9,8 @@ __pycache__/
 .pytest_cache/
 *.pyc
 /.venv/
-/models/
+/models/*
+!/models/catalog.json
 /packs/
 /mtp/
 /.ccache/

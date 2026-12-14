@@ -27,7 +27,7 @@ OUT=$(cd "$OUT" && pwd)
 # 1. the build image (rebuilt only when this recipe changes)
 RECIPE='FROM docker.io/library/ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      gcc-14 g++-14 cmake ninja-build ccache binutils python3 python3-venv ca-certificates \
+      gcc-14 g++-14 cmake ninja-build ccache binutils patchelf python3 python3-venv ca-certificates \
     && rm -rf /var/lib/apt/lists/*'
 RID=$(printf '%s' "$RECIPE" | sha256sum | cut -c1-12)
 if [[ $($CT image inspect --format '{{index .Labels "vor.recipe"}}' "$IMAGE" 2>/dev/null) != "$RID" ]]; then
@@ -50,7 +50,9 @@ $CT run --rm --userns=keep-id --memory "$MEM" --memory-swap "$MEM" --network=sli
       -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache \
       > /out/configure.log
     cmake --build /build -j $JOBS > /out/build.log 2>&1 || { tail -30 /out/build.log; exit 1; }
-    LD_LIBRARY_PATH=\$CUDA/lib64 bin/vor --version
+    # release binaries find the CUDA libraries in <install>/lib, which the installer fills
+    patchelf --set-rpath '\$ORIGIN/../lib' bin/vor bin/vor-bench bin/vor-probe bin/vor-vision
+    ln -sfn \$CUDA/lib64 lib && bin/vor --version && rm lib
     objdump -T bin/vor | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1
     python3 tools/package_release.py --tag $TAG --platform linux-x64 --out /out
     cd /out && sha256sum vor-$TAG-linux-x64.tar.gz > SHA256SUMS.txt"

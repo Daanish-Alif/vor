@@ -46,7 +46,7 @@ jobs:
       - name: Compiler (GCC 14) and Ninja
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-14 g++-14 ninja-build
+          sudo apt-get install -y --no-install-recommends gcc-14 g++-14 ninja-build patchelf
 
       - name: CUDA toolchain (pinned NVIDIA packages, the same as the test benches)
         run: echo "CUDA_DIR=$(tools/cuda_toolchain.sh "$RUNNER_TEMP/cuda-tc")" >> "$GITHUB_ENV"
@@ -66,7 +66,9 @@ jobs:
 
       - name: Check the binary (runs, and needs nothing newer than Ubuntu 24.04 has)
         run: |
-          LD_LIBRARY_PATH="$CUDA_DIR/lib64" bin/vor --version
+          # release binaries find the CUDA libraries in <install>/lib, which the installer fills
+          patchelf --set-rpath '$ORIGIN/../lib' bin/vor bin/vor-bench bin/vor-probe bin/vor-vision
+          ln -sfn "$CUDA_DIR/lib64" lib && bin/vor --version && rm lib
           for v in GLIBC GLIBCXX; do
             need=$(objdump -T bin/vor | grep -oE "${v}_[0-9.]+" | sort -Vu | tail -1)
             echo "$v needed: $need"
