@@ -60,16 +60,19 @@ jobs:
           -DCMAKE_CUDA_ARCHITECTURES=89
           -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_CUDA_HOST_COMPILER=g++-14
           -DCUDAToolkit_ROOT="$CUDA_DIR" -DCMAKE_CUDA_COMPILER="$CUDA_DIR/bin/nvcc"
-          "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
 
       - name: Build
         run: cmake --build build -j "$(nproc)"
 
-      - name: Check the binary
+      - name: Check the binary (runs, and needs nothing newer than Ubuntu 24.04 has)
         run: |
           LD_LIBRARY_PATH="$CUDA_DIR/lib64" bin/vor --version
-          objdump -T bin/vor | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1
-          ! (ldd bin/vor | grep -q libstdc++)
+          for v in GLIBC GLIBCXX; do
+            need=$(objdump -T bin/vor | grep -oE "${v}_[0-9.]+" | sort -Vu | tail -1)
+            echo "$v needed: $need"
+            case $v in GLIBC) max=GLIBC_2.39 ;; GLIBCXX) max=GLIBCXX_3.4.33 ;; esac
+            [ "$(printf '%s\n%s\n' "$need" "$max" | sort -V | tail -1)" = "$max" ] || { echo "too new for Ubuntu 24.04"; exit 1; }
+          done
 
       - name: Package
         run: python tools/package_release.py --tag "$TAG" --platform linux-x64 --out dist
