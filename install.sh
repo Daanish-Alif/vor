@@ -238,7 +238,14 @@ PY
   if [[ -n $PROFILE ]]; then
     [[ -f $ROOT/profiles/$PROFILE.json ]] || die "no profile $PROFILE"
   elif ((${#fit[@]} == 0)); then
-    die "no launch profile fits this machine yet ($VRAM_GB GB VRAM, $RAM_GIB GiB RAM). The shipped profiles need ${PROFILE_VRAM[0]} GB VRAM and ${PROFILE_RAM[0]} GB RAM; profiles for 8 GB GPUs are in development."
+    local needs="" seen=" " i
+    for i in "${!PROFILE_IDS[@]}"; do
+      local k="${PROFILE_VRAM[i]}/${PROFILE_RAM[i]}"; [[ $seen == *" $k "* ]] && continue; seen+="$k "
+      needs+="${needs:+, or }${PROFILE_VRAM[i]} GB VRAM with ${PROFILE_RAM[i]} GB RAM"
+    done
+    local hint=""
+    ((VRAM_GB >= 8)) && [[ $WSL == yes ]] && hint=" WSL2 gives Linux only half of the Windows RAM by default: raise it in %UserProfile%\.wslconfig ([wsl2] memory=56GB, swap=0), run 'wsl --shutdown' in PowerShell, then run this installer again."
+    die "no launch profile fits this machine yet ($VRAM_GB GB VRAM, $RAM_GIB GiB RAM visible to Linux). The profiles need $needs.$hint"
   else
     local labels=(); for i in "${fit[@]}"; do labels+=("${PROFILE_LABELS[i]}"); done
     choose "Which launch profile? (all give the same exact answers on the reference test; they differ in speed and in how they share GPU, RAM and SSD)" 1 "${labels[@]}"
