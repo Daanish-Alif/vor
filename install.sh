@@ -262,6 +262,13 @@ PY
   choose_profile                 # right after the model: what this machine gets, before the storage questions
 
   # where the model comes from
+  if [[ -z $VOR_FILE && -z $GGUF_DIR && -f $DIR/config.json ]]; then
+    local _cfg_model; _cfg_model=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['models'][0]['model'])" "$DIR/config.json" 2>/dev/null) || _cfg_model=
+    if [[ -n $_cfg_model && -f $_cfg_model && $(basename "$_cfg_model") == "$MODEL_FILE" ]]; then
+      VOR_FILE=$_cfg_model
+      ok "model: $VOR_FILE (kept from your settings)"
+    fi
+  fi
   if [[ -n $VOR_FILE ]]; then MODEL_FROM=vor
   elif [[ -n $GGUF_DIR ]]; then MODEL_FROM=gguf
   else
@@ -272,7 +279,14 @@ PY
     case $CHOICE in
       1) MODEL_FROM=download ;;
       2) MODEL_FROM=gguf; ask_path "Folder with the GGUF files?" "$HOME"; GGUF_DIR=$(realpath "$ANSWER") ;;
-      3) MODEL_FROM=vor; ask_path "Path of the .vor file?" "$HOME/$MODEL_FILE"; VOR_FILE=$(realpath "$ANSWER") ;;
+      3) MODEL_FROM=vor
+         while true; do
+           ask_path "Path of the .vor file?" "$DIR/models/$MODEL_FILE"
+           VOR_FILE=$(realpath -m "$ANSWER")
+           [[ -f $VOR_FILE ]] && break
+           if [[ $YES == 1 ]]; then die "$VOR_FILE not found"; fi
+           say "   Not found: $VOR_FILE"
+         done ;;
     esac
   fi
   if [[ $MODEL_FROM == vor ]]; then
