@@ -10,21 +10,53 @@
     "repo": "unsloth/Qwen4-35B-A3B-GGUF",
     "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
     "files": [
-     {"path": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf", "size": 40530169952,
-      "sha256": "fd55f4db710a8b485d1cbc9fdf251e3e66291c23b97c7215cd97f327687fa9c7"},
-     {"path": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf", "size": 21760487616,
-      "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"}
+     {
+      "path": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
+      "size": 40530169952,
+      "sha256": "fd55f4db710a8b485d1cbc9fdf251e3e66291c23b97c7215cd97f327687fa9c7"
+     },
+     {
+      "path": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf",
+      "size": 21760487616,
+      "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"
+     }
     ]
    },
-   "convert": ["--no-vision", "--exact", "--name", "Qwen4-35B-A3B UD-Q8_K_XL exact"],
+   "convert": [
+    "--no-vision",
+    "--exact",
+    "--name",
+    "Qwen4-35B-A3B UD-Q8_K_XL exact"
+   ],
    "file": "Qwen4-35B-A3B-UD-Q8_K_XL-exact.vor",
    "size": 63860142987,
    "sha256": "f2e36e129a2747e6f1e593119b80962f781b3c3b9be31969172ef4690083e0c9",
    "convert_ram_gb": 22,
    "profiles": [
-    {"id": "c14-vram16gb-ram32gb", "vram_gb": 16, "ram_gb": 32, "label": "C14, default: fastest"},
-    {"id": "c4.1-vram16gb-ram32gb", "vram_gb": 16, "ram_gb": 32, "label": "C4.1, stable: most conservative"},
-    {"id": "c6-vram16gb-ram32gb", "vram_gb": 16, "ram_gb": 32, "label": "C6, experimental"}
+    {
+     "id": "c14-vram16gb-ram32gb",
+     "vram_gb": 16,
+     "ram_gb": 32,
+     "label": "C14, default: fastest"
+    },
+    {
+     "id": "c4.1-vram16gb-ram32gb",
+     "vram_gb": 16,
+     "ram_gb": 32,
+     "label": "C4.1, stable: most conservative"
+    },
+    {
+     "id": "c6-vram16gb-ram32gb",
+     "vram_gb": 16,
+     "ram_gb": 32,
+     "label": "C6, experimental"
+    },
+    {
+     "id": "c4.1-vram8gb-ram64gb",
+     "vram_gb": 8,
+     "ram_gb": 48,
+     "label": "C4.1 for 8 GB GPUs: untuned starter (alpha testing)"
+    }
    ]
   }
  ]

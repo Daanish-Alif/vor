@@ -1,0 +1,44 @@
+{
+ "schema": "vor-profile/1",
+ "id": "c4.1",
+ "variant": "c4.1-vram8gb-ram64gb",
+ "status": "untuned",
+ "note": "Starter profile for 8 GB GPUs with 48 GB+ RAM (64 GB machines, WSL2 included): C4.1's exact math, RAM budget automatic, 1 GB of RAM left to the OS. Not tuned yet: expected to decode the same tokens as C4.1, speed unknown.",
+ "min_engine": "0.1.0-alpha.1",
+ "model": {
+  "name": "Qwen4-35B-A3B",
+  "weights": "Unsloth UD-Q8_K_XL, exact (byte-identical tensors)",
+  "pack": "Qwen4-35B-A3B-UD-Q8_K_XL-exact.vor",
+  "pack_sha256": "f2e36e129a2747e6f1e593119b80962f781b3c3b9be31969172ef4690083e0c9"
+ },
+ "hardware": {
+  "vram_gb": 8,
+  "ram_gb": 64,
+  "min_ram_gb": 48,
+  "reference": "Test bench B: 8 GB RTX 40 series laptop GPU, 64 GB RAM (in progress)"
+ },
+ "rank_lists": {
+  "gpu": "expert-rank-general-v1.prof",
+  "ram": "expert-rank-general-v1.prof"
+ },
+ "fingerprint": {
+  "fixture": "perf-v1-63392",
+  "new_tokens": 256,
+  "flags": "--spec 2 --suffix-draft 0 --reproducible, greedy",
+  "sha256_16": "6b64cef59fe5c49b",
+  "method": "sha256 of the engine's 'output :' token-id line, first 16 hex"
+ },
+ "engine": {
+  "exact-weights": true,
+  "max-context": 262144,
+  "kv": "fp16",
+  "kv-resident": 32768,
+  "prefill": 8192,
+  "suffix-draft": 0,
+  "reproducible": true,
+  "ram-reserve-mib": 1024,
+  "checkpoint-pool-mib": 256,
+  "expert-rank-gpu": "data/profiles/expert-rank-general-v1.prof",
+  "post-plan-mib": 768
+ }
+}
