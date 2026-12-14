@@ -207,7 +207,7 @@ class Http(unittest.TestCase):
         self.assertEqual(self.svc.waiting, {})
 
     def test_the_removed_endpoints_are_gone(self):
-        for path in ("/api/requests", "/settings", "/config", "/mcp"):
+        for path in ("/api/requests", "/config", "/mcp"):      # /settings is the settings page now
             self.assertEqual(self.call(path)[0], 404, path)
 
     def test_api_monitor_shell_and_empty_trace(self):

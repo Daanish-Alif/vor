@@ -10,10 +10,16 @@ SKILL=${VOR_SKILL:-$HOME/.claude/skills/vor/scripts/vor_local.py}
 PY=${VOR_PYTHON:-python3}
 [[ -f $SKILL ]] || { echo "vor-claude: the VÖR skill is not installed ($SKILL)" >&2; exit 1; }
 prof=()
-if [[ ${1:-} =~ ^c[0-9] ]]; then prof=(--profile "$1"); shift; fi
+req=""; if [[ ${1:-} =~ ^c[0-9] ]]; then req=$1; prof=(--profile "$1"); shift; fi
 echo "vor-claude: EXPERIMENTAL; not an Anthropic-supported configuration (a non-Claude model behind ANTHROPIC_BASE_URL)" >&2
 was_up=$("$PY" "$SKILL" status | "$PY" -c "import json,sys;print(json.load(sys.stdin)['running'])")
-info=$("$PY" "$SKILL" start "${prof[@]}" --primary --hold-pid $$)
+rc=0; info=$("$PY" "$SKILL" start "${prof[@]}" --primary --hold-pid $$) || rc=$?
+if ((rc == 3)); then                     # another profile runs, started by hand: the user decides
+  ans=n; { read -r -p "Stop it and start ${req:-the default profile} instead? [y/N] " ans < /dev/tty; } 2>/dev/null || true
+  [[ $ans =~ ^[Yy] ]] || { echo "vor-claude: nothing changed; the running server keeps its profile" >&2; exit 1; }
+  was_up=False
+  info=$("$PY" "$SKILL" start "${prof[@]}" --primary --switch --hold-pid $$)
+elif ((rc != 0)); then exit $rc; fi
 variant=$(echo "$info" | "$PY" -c "import json,sys;print(json.load(sys.stdin)['profile'])")
 endpoint=$(echo "$info" | "$PY" -c "import json,sys;print(json.load(sys.stdin)['endpoint'])")
 state=${VOR_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/vor}

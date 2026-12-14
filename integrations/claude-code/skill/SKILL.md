@@ -29,6 +29,10 @@ Progress and timings go to stderr; only the model's answer goes to stdout.
 Use c6 only when the user asks for it. Switching to or from one needs `--switch`; a switch never
 interrupts a running request. On experimental profiles the edit-header normalizer is off unless `--normalize` is given.
 
+If the user started VÖR themselves (`vor serve`), the skill uses that server when its profile is the one asked for. With
+another profile it exits with status 3 and says which one runs: tell the user, and pass `--switch` only if they agree to
+stop their server.
+
 With `-f` files, a bare path line written directly before an edit block is labelled `FILE: <path>` when it is exactly
 one of the `-f` paths (deterministic; never guesses a path, never changes code). `--raw` prints the model's text unchanged.
 

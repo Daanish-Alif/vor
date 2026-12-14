@@ -1,6 +1,6 @@
 # VÖR
 
-**High-fidelity local inference. Optimize computation, not intelligence.**
+**Computation optimized for maximum fidelity.**
 
 VÖR runs large mixture-of-experts language models on one consumer NVIDIA GPU at long context, **without changing the
 model's weights**. Experts are placed across three tiers: the GPU, system RAM and NVMe SSD. The KV cache streams
@@ -28,10 +28,15 @@ A profile is a complete, versioned launch recipe: engine settings plus the exper
 | `c6` | coding | coding | experimental | |
 
 Each profile names the hardware it was tuned for, for example `c14-vram16gb-ram32gb` (16 GB of VRAM, 32 GB of RAM).
+The installer gives a machine with that GPU and RAM its tuned profile. Any other machine gets `c14-this-machine`: C14's
+ranking and exact math, with the memory budget the engine plans at each start from the memory free then.
+
+`vor profiles` lists the installed profiles, `vor profiles use NAME` switches the config file to another one, and the
+Settings page does the same in the browser.
 
 ## Install (Linux, and Linux inside WSL2)
 
-You need an NVIDIA Ada GPU (RTX 40 series) with the R580 driver or newer, at least 32 GB of RAM, Python 3.12+ with
+You need an NVIDIA Ada GPU (RTX 40 series) with 8 GB of VRAM or more and the R580 driver or newer, Python 3.12+ with
 venv, and about 130 GB of free space on an NVMe SSD (62 GB download plus the 64 GB converted model; the download can be
 deleted afterwards).
 
@@ -43,7 +48,9 @@ curl -fsSL https://raw.githubusercontent.com/Daanish-Alif/vor/main/install.sh | 
 
 The installer checks the machine, then asks a few questions one at a time (install folder, prebuilt engine or build
 from source, model, launch profile, Claude Code skill), shows a summary, and only then installs. Everything goes into
-one folder (default `~/.local/share/vor`) plus the `vor` command in `~/.local/bin`. Nothing needs sudo. It downloads:
+one folder (default `~/.local/share/vor`) plus the `vor` command in `~/.local/bin`. If system packages are missing
+(for example `python3-venv`), it lists them in one line and runs `sudo apt install` only if you say yes. Long steps
+show their progress, in a terminal and in a log file alike. It downloads:
 
 - the VÖR engine from this repository's releases (about 60 MB, checksum-verified);
 - NVIDIA's CUDA runtime and cuBLAS from NVIDIA's official Python packages (pinned versions);
@@ -53,6 +60,24 @@ one folder (default `~/.local/share/vor`) plus the `vor` command in `~/.local/bi
 
 Run it again to upgrade or to resume an interrupted download. `bash install.sh --help` lists the options for scripted
 installs (`--yes`, `--dir`, `--gguf-dir`, `--profile`, and more).
+
+### Using VÖR
+
+```sh
+vor serve --config ~/.local/share/vor/config.json
+```
+
+While it runs, open `http://127.0.0.1:8094/`:
+
+- **Status**: memory, speed and requests, live.
+- **Chat**: talk to the model in the browser. Streaming, stop, thinking on or off, system prompt, temperature and
+  max tokens; chats are kept in your browser only.
+- **Settings**: launch profile, context length, defaults for thinking and temperature, API key, and access from other
+  devices. They are saved to the same `config.json`; "Save and restart" applies them. Settings can be changed only from
+  this computer, or with the API key.
+
+Only one VÖR server runs at a time. A second start, from a terminal or from Claude Code, says which one is running and
+with which profile.
 
 ### Manual install (build from source)
 
@@ -128,7 +153,8 @@ VÖR skill (`~/.claude/skills/vor`), the VÖR Skill CLI (`vor-skill`) and the ex
   ```
 - Keep the model file inside the Linux file system (for example `~/vor/models`), not under `/mnt/c`: reads through
   `/mnt/c` are many times slower.
-- The shipped profiles are tuned for 16 GB of VRAM and 32 GB of RAM. Profiles for 8 GB GPUs are in development.
+- The tuned profiles are for 16 GB of VRAM and 32 GB of RAM; other machines get `c14-this-machine` (see Profiles).
+  Tuned profiles for 8 GB GPUs are in development.
 
 ## APIs
 

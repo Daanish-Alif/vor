@@ -289,6 +289,11 @@ int disk_rotational(const std::string& path, std::string& dev) {
         int r = -1;
         if (q >> r) {
             dev = p.filename().string();
+            // a Hyper-V virtual disk (WSL2's ext4.vhdx, vendor "Msft") always reports itself rotational, whatever
+            // drive holds it: its flag says nothing about the real disk
+            std::ifstream v(p / "device" / "vendor");
+            std::string vendor;
+            if (v >> vendor && vendor == "Msft") return -1;
             return r;
         }
     }

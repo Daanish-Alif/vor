@@ -12,6 +12,8 @@ void usage() {
                  "    from the config file and the command line (the model is the config's or MODEL.vor, which stands\n"
                  "    for --model); --python defaults to .venv/bin/python in the source tree, else python3; the other\n"
                  "    arguments go to the server.  It runs in the source tree; --model and --config paths are made absolute.\n"
+                 "vor profiles [show NAME | use NAME] [--config FILE]\n"
+                 "    lists the launch profiles (* marks the config file's), shows one, or makes one the config's profile\n"
                  "vor --version\n"
                  "    prints the engine version\n"
                  "vor generate --model FILE.vor --tokens \"1,2,3\" [options]\n"

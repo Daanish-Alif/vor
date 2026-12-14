@@ -78,6 +78,8 @@ def resolve(name):
     hits = [v for v, p in ps.items() if p.get("id") == name]
     if len(hits) == 1:
         return hits[0]
+    if S["profile"] in hits:                       # c14 with a tuned and a this-machine variant: the configured one
+        return S["profile"]
     die(f"unknown profile {name!r}; installed: {', '.join(ps) or 'none'}" if not hits else
         f"profile {name!r} has several variants ({', '.join(hits)}): name one")
 
@@ -101,6 +103,39 @@ def alive(pid):
         return True
     except (ProcessLookupError, TypeError):
         return False
+
+
+CONFLICT = 3          # exit status: a VÖR server with another profile runs, started outside this skill
+
+
+def foreign():
+    """A VÖR server this skill did not start (`vor serve` by hand), from the server's own status file, or None."""
+    try:
+        s = json.loads((STATE / "serving.json").read_text())
+    except Exception:
+        return None
+    if s.get("started_by") == "vor-skill" or not alive(s.get("pid")):
+        return None
+    return s
+
+
+def stop_foreign(f):
+    """End a hand-started server (the user asked for the switch): SIGTERM takes its Ctrl+C path."""
+    try:
+        os.kill(f["pid"], signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    for _ in range(90):
+        if not alive(f["pid"]):
+            break
+        time.sleep(1)
+    else:
+        os.kill(f["pid"], signal.SIGKILL)
+    for _ in range(120):
+        if lock_free():
+            break
+        time.sleep(1)
+    log(f"stopped the hand-started server (profile {f.get('profile')}, pid {f['pid']})")
 
 
 def http(path, body=None, timeout=10):
@@ -211,6 +246,8 @@ def start(variant, timeout=1800, primary=False):
     if S["ld_library_path"]:
         env["LD_LIBRARY_PATH"] = S["ld_library_path"] + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
     cmd = guard_prefix() + [str(vor), "serve", "--config", str(cfg)]
+    # the server registers as this skill's (its status file) and does not take the lock `flock` already holds
+    env.update(VOR_LOCK_HELD="1", VOR_LOCK=S["lock"], VOR_STARTED_BY="vor-skill", VOR_STATE=str(STATE))
     log(f"starting {variant} (about 15-30 s)...")
     p = subprocess.Popen(cmd, cwd=HOME, env=env, stdout=open(logf, "w"), stderr=subprocess.STDOUT,
                          stdin=subprocess.DEVNULL, start_new_session=True)
@@ -244,6 +281,17 @@ def switch_ok(s, variant, explicit):
 
 
 def ensure(variant, switch=False, primary=False):
+    f = foreign()
+    if f:
+        if f.get("profile") == variant:
+            log(f"using the running VÖR server ({f.get('profile')}, started by hand, pid {f['pid']})")
+            return
+        if not switch:
+            print(f"vor: VÖR is already running with profile {f.get('profile') or '?'} (started by hand, pid "
+                  f"{f['pid']}), not {variant}. Use that profile, or stop it first (Ctrl+C in its window), or pass "
+                  f"--switch to stop it and start {variant}.", file=sys.stderr)
+            sys.exit(CONFLICT)
+        stop_foreign(f)
     s = state()
     if s and alive(s["pid"]) and (s["profile"] != variant or bool(s.get("primary")) != primary):
         if not switch_ok(s, variant, switch or s["profile"] == variant):
@@ -318,6 +366,11 @@ def ask(a):
 
 
 def status():
+    f = foreign()
+    if f:
+        return {"running": True, "ready": ready(), "profile": f.get("profile"), "started_by": "hand", "pid": f["pid"],
+                "experimental": bool(f.get("profile") and experimental(f["profile"])),
+                "endpoint": f"http://127.0.0.1:{f.get('port', S['port'])}", "held": False, "busy": busy()}
     s = state()
     up = bool(s and alive(s["pid"]))
     idle = time.time() - float((STATE / "last_use").read_text()) if (STATE / "last_use").exists() else None
@@ -380,6 +433,11 @@ def main():
         if s and alive(s["pid"]) and busy() and not a.force:
             die("a request is running; retry later or use stop --force")
         (STATE / "hold").unlink(missing_ok=True)
+        f = foreign()
+        if f and not state():
+            stop_foreign(f)
+            print(json.dumps({"stopped": True, "started_by": "hand"}))
+            return
         print(json.dumps({"stopped": bool(stop())}))
     elif a.cmd == "status":
         print(json.dumps(status()))

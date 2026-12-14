@@ -70,4 +70,35 @@ int serve_subcommand(int argc, char** argv) {
     return 1;
 }
 
+/// `vor profiles [show NAME | use NAME] [--config FILE]`: the launch profiles (serve/profiles.py). Only returns on
+/// failure.
+int profiles_subcommand(int argc, char** argv) {
+    std::string python;
+    std::vector<std::string> extra;
+    for (int i = 2; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--python" && i + 1 < argc) python = argv[++i];
+        else if (a == "--config" && i + 1 < argc) {
+            std::string real;
+            if (!vor::platform::absolute_path(argv[++i], real)) {
+                vor::log::error("vor profiles", "cannot open %s", argv[i]);
+                return 1;
+            }
+            extra.insert(extra.end(), {"--config", real});
+        } else extra.push_back(a);
+    }
+    const std::string src_dir = vor::platform::install_root();
+    if (src_dir.empty()) { vor::log::error("vor profiles", "cannot find the directory above this binary"); return 1; }
+    if (python.empty()) python = vor::platform::python_interpreter(src_dir);
+    if (vor::platform::set_working_dir(src_dir) != 0) {
+        vor::log::error("vor profiles", "cannot enter %s", src_dir.c_str());
+        return 1;
+    }
+    std::vector<std::string> args = {python, "-m", "serve.profiles"};
+    args.insert(args.end(), extra.begin(), extra.end());
+    vor::platform::exec_replacing(args);
+    vor::log::error("vor profiles", "cannot run %s: %s", python.c_str(), std::strerror(errno));
+    return 1;
+}
+
 }  // namespace vor::program::cli

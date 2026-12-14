@@ -120,6 +120,7 @@ std::optional<int> start(int argc, char** argv, std::unique_ptr<CommonOptions>& 
         return 0;
     }
     if (argc >= 2 && std::strcmp(argv[1], "serve") == 0) return serve_subcommand(argc, argv);
+    if (argc >= 2 && std::strcmp(argv[1], "profiles") == 0) return profiles_subcommand(argc, argv);
     {   // --profile NAME: its engine flags stand where it stands (the server reads profiles itself, see serve/config.py)
         static std::vector<std::string> profile_storage;
         static std::vector<char*> profile_argv;

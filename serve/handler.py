@@ -6,6 +6,7 @@ import math
 import os
 import re
 import select
+import signal
 import socket
 import sys
 import threading
@@ -70,6 +71,8 @@ def unimplemented_family(path: str) -> str | None:
     return next((f for f in NOT_IMPLEMENTED_FAMILIES if path == f or path.startswith(f + "/")), None)
 # Routes that mutate server/model state: require JSON + same-origin (or trusted origin) before reading any body
 OWN_PAGE_ROUTES = {
+    "/api/settings": "settings can be changed",
+    "/api/settings/restart": "the server can be restarted",
     "/api/monitor/clear": "the request monitor can be cleared",
     "/sleep": "the model can be put to sleep or woken",
     "/wake": "the model can be put to sleep or woken",
@@ -489,6 +492,24 @@ def make_handler(target: Service | Router):
             """An engine error's message; the restart hint applies while the server runs."""
             return str(e) if router.stopping else f"{e}; the next request restarts it"
 
+        def _page(self, name: str) -> None:
+            body = (ROOT / "serve" / "web" / name).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _settings_allowed(self) -> bool:
+            """Settings: with an API key, the key (checked before); without one, only from this computer."""
+            if shared.api_key:
+                return True
+            if self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+                return True
+            self._json(403, {"error": {"type": "forbidden", "message":
+                             "settings can be changed only from this computer, or with an API key"}})
+            return False
+
         def _authorized(self) -> bool:
             if not shared.api_key:
                 return True
@@ -532,6 +553,13 @@ def make_handler(target: Service | Router):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+                return
+            if path in ("/chat", "/settings"):              # inert without the APIs behind them, so they need no key
+                return self._page(path[1:] + ".html")
+            if path == "/api/settings":
+                if self._authorized() and self._settings_allowed():
+                    from serve import settings as settings_mod
+                    self._json(200, settings_mod.read(getattr(shared, "config_path", None)))
                 return
             if path == "/api-monitor":                      # the page is inert without the data, so it needs no key
                 body = (ROOT / "serve" / "web" / "monitor.html").read_bytes()
@@ -715,6 +743,21 @@ def make_handler(target: Service | Router):
                 req = json.loads(self._body(body_limit) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
+                if path in ("/api/settings", "/api/settings/restart"):
+                    if not self._settings_allowed():
+                        return
+                    from serve import settings as settings_mod
+                    if path == "/api/settings":
+                        self._json(200, settings_mod.write(getattr(shared, "config_path", None), req))
+                        return
+                    why = settings_mod.why_read_only(getattr(shared, "config_path", None))
+                    if why:
+                        raise ValueError(why)
+                    self._json(200, {"status": "restarting"})
+                    self.wfile.flush()
+                    shared.restart = True                   # server.py's stop path starts the server again
+                    os.kill(os.getpid(), signal.SIGTERM)
+                    return
                 if path in ("/sleep", "/wake"):
                     if req:
                         raise ValueError("send an empty JSON object")
@@ -1609,12 +1652,14 @@ def make_handler(target: Service | Router):
             if not req.get("stream"):
                 return self._json(200, anthropic_collect(events))
             self._sse()
-            try:
-                for item in events:
+            opened = False                                   # after message_start a heartbeat is a real ping event,
+            try:                                             # as Anthropic's API sends: clients watching for events
+                for item in events:                          # (not bytes) then see a long prompt read as alive
                     if item is None:
-                        self.wfile.write(b": keep-alive\n\n")
+                        self.wfile.write(b'event: ping\ndata: {"type": "ping"}\n\n' if opened else b": keep-alive\n\n")
                     else:
                         name, e = item
+                        opened = opened or name == "message_start"
                         self.wfile.write(f"event: {name}\n".encode() + b"data: " +
                                          json.dumps(e, ensure_ascii=False).encode() + b"\n\n")
                     self.wfile.flush()

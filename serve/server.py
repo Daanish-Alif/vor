@@ -29,7 +29,7 @@ faulthandler.enable()   # a segfault leaves a Python traceback on stderr, before
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # also runnable as a script
-from serve import ROOT, service  # noqa: E402
+from serve import ROOT, instance, service  # noqa: E402
 from serve.config import (build_parser, check_engine_flags,  # noqa: E402
                           engine_flags_of, grammar_words, model_line, model_settings, more_samplers_on,
                           sampling_defaults_from_config, sampling_items, shared_line, slots_text,
@@ -596,7 +596,17 @@ def main() -> int:
     try:                                                # fail fast if the port is taken
         Server((a.host, a.port), BaseHTTPRequestHandler).server_close()
     except OSError:
-        fail(f"port {a.port} is in use (--port N)")
+        other = instance.running()
+        fail(f"port {a.port} is in use: VÖR is already running ({instance.describe(other)}). Stop it first: Ctrl+C in "
+             f"its window, or `vor-skill stop`" if other else f"port {a.port} is in use (--port N)")
+    argv = sys.argv[1:]
+    config = getattr(a, "config", None) or next((argv[i + 1] for i, x in enumerate(argv[:-1]) if x == "--config"), None)
+    shared.config_path = str(Path(config).resolve()) if config else None     # the settings page edits this file
+    shared.restart = False
+    if not a.mock_engine:                               # one VÖR server per user: the run lock and the status file
+        problem = instance.claim(a.host, a.port, config)
+        if problem:
+            fail(problem)
     if shared.allowed_hosts:
         print(tagged("warning", "Host check off, any name is accepted (--allowed-host *)") if "*" in shared.allowed_hosts
               else tagged("hosts", ",".join(shared.allowed_hosts)), flush=True)
@@ -795,6 +805,17 @@ def main() -> int:
         stopped.set()
         if not rc:
             print("[server] stopping (Ctrl+C again to force)", flush=True)
+        presses = [0]
+
+        def on_more(signum, frame):                     # the second Ctrl+C forces the stop; later ones are ignored,
+            presses[0] += 1                             # never a traceback from wherever the stop happens to be
+            if presses[0] == 1:
+                print("[server] forcing the stop", flush=True)
+                raise KeyboardInterrupt
+        try:
+            signal.signal(signal.SIGINT, on_more)
+        except (ValueError, OSError, AttributeError):
+            pass
         services = list(router.services)
         closers = [router.stop, httpd.shutdown]
         for s in router.engines:
@@ -809,9 +830,18 @@ def main() -> int:
             except Exception as exc:                    # an engine that would not end (EngineStuck): the rest still close
                 print(f"[server] warning: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
         # no engine outlives a server that says it stopped: whatever one an engine object no longer holds ends here
-        if lifeline.reap():
+        try:
+            ended = lifeline.reap()
+        except KeyboardInterrupt:                       # forced while waiting: end what remains at once
+            ended = lifeline.reap(grace=0.0)
+        if ended:
             print("[server] an engine was still running and was ended", file=sys.stderr, flush=True)
         print("[server] stopped", flush=True)
+        if getattr(shared, "restart", False) and presses[0] == 0:     # the settings page asked: start again, same pid
+            print("[server] starting again with the saved settings", flush=True)
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os.execv(sys.executable, [sys.executable, "-m", "serve.server", *sys.argv[1:]])
     return rc
 
 

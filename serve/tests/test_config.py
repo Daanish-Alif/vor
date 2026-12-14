@@ -695,11 +695,15 @@ class Startup(unittest.TestCase):
         code, err = self.run_server({"models": [entry], "server": {"api-key": "k"}})
         self.assertEqual(code, 2)
         self.assertIn("api-key can't be set in a config file", err)
-        code, err = self.run_server({"models": [entry], "server": {"api-key-file": "k.txt"}})
-        self.assertEqual(code, 2)
-        self.assertIn("api-key can't be set in a config file", err)
+        code, err = self.run_server({"models": [entry], "server": {"mock-engine": True, "api-key-file": "k.txt"}})  # a file:
+        self.assertEqual(code, 2)                                                             # a missing one stops
+        self.assertIn("--api-key-file", err)
+        self.assertNotIn("can't be set in a config file", err)
         key_file = Path(TMP.name) / "key.txt"
         key_file.write_text("s3cret\n", encoding="utf-8")
+        load_config_file(conf({"models": [{"model": "m"}], "server": {"api-key-file": str(key_file)}}), build_parser())
+        with self.assertRaisesRegex(ValueError, "api-key can't be set in a config file"):   # only under "server"
+            load_config_file(conf({"models": [{"model": "m", "api-key-file": str(key_file)}]}), build_parser())
         code, err = self.run_server({"models": [entry]}, "--mock-engine", "--api-key", "k", "--api-key-file", str(key_file))
         self.assertEqual(code, 2)
         self.assertIn("give --api-key or --api-key-file, not both", err)

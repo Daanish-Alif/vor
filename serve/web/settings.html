@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VÖR · Settings</title>
+<link rel="icon" href="web/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="web/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="web/apple-touch-icon.png" sizes="180x180">
+<link rel="preload" href="fonts/geist-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="web/app.css">
+<link rel="stylesheet" href="web/pages.css">
+<script defer src="web/settings.js"></script>
+</head>
+<body class="page">
+
+<header class="top">
+  <a class="brand" href="./"><img src="web/mark.svg" alt=""><span class="wordmark">VÖR</span></a>
+  <nav class="nav"><a href="./">Status</a><a href="chat">Chat</a><a href="settings" aria-current="page">Settings</a><a href="api-monitor">Requests</a></nav>
+</header>
+
+<main class="settings">
+  <h2>Settings</h2>
+  <p class="dim" id="where"></p>
+  <p class="banner warn" id="ro" hidden></p>
+  <p class="banner err" id="err" hidden></p>
+
+  <form id="form">
+    <section>
+      <h3>Launch profile</h3>
+      <p class="dim small">All profiles use the model's exact weights. They differ in speed and in how they share the GPU, RAM and SSD.</p>
+      <div id="profiles" class="choices"></div>
+    </section>
+
+    <section>
+      <h3>Context length</h3>
+      <p class="dim small">The longest conversation the model can hold. A shorter context leaves more memory for the model, so it can be faster.</p>
+      <select id="ctx"></select>
+    </section>
+
+    <section>
+      <h3>Defaults for requests</h3>
+      <p class="dim small">Used when a request does not set them. Chat and other clients can still choose their own.</p>
+      <div class="grid">
+        <label>Thinking<select id="effort">
+          <option value="">Model default</option><option value="none">Off</option>
+          <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+        </select></label>
+        <label>Temperature<input id="temp" type="number" min="0" max="2" step="0.05" placeholder="model default"></label>
+      </div>
+    </section>
+
+    <section>
+      <h3>Access</h3>
+      <p class="dim small">Without an API key, only programs on this computer can use VÖR. Other devices on your network need an API key.</p>
+      <label class="check"><input type="checkbox" id="network"> Let other devices on my network connect</label>
+      <div class="grid">
+        <label>API key<input id="key" type="password" autocomplete="new-password" placeholder="unchanged"></label>
+        <label class="check"><input type="checkbox" id="nokey"> No API key</label>
+      </div>
+      <p class="dim small" id="keystate"></p>
+    </section>
+
+    <div class="row actions">
+      <span class="dim small" id="saved"></span>
+      <span class="grow"></span>
+      <button type="submit" class="btn" id="save">Save</button>
+      <button type="button" class="btn primary" id="restart">Save and restart VÖR</button>
+    </div>
+  </form>
+</main>
+</body>
+</html>
