@@ -1,9 +1,10 @@
 name: release
 
 # Builds the Linux release archive of a tag and attaches it, with SHA256SUMS.txt, to that tag's release.
-# Create the release as a DRAFT first (`gh release create v0.1.0-alpha.1 --draft --title ...`, tag pushed): the build
-# starts when the draft is created. The draft is never published here: the archive is fingerprint-tested on a test
-# bench before a person publishes it. workflow_dispatch rebuilds the archive of an existing release.
+# Create the release as a DRAFT (`gh release create v0.1.0-alpha.1 --draft --verify-tag ...`, tag pushed), then start
+# this workflow by hand (`gh workflow run release.yml -f tag=v0.1.0-alpha.1`): GitHub runs no workflow for a draft's
+# creation. The draft is never published here: the archive is fingerprint-tested on a test bench before a person
+# publishes it.
 on:
   release:
     types: [created]
@@ -26,8 +27,9 @@ env:
 
 jobs:
   linux-x64:
-    # Ubuntu 22.04 (glibc 2.35): the archive runs there and on every newer distribution, WSL2 included.
-    runs-on: ubuntu-22.04
+    # Ubuntu 24.04 (glibc 2.39): the archive runs there and on newer distributions, WSL2's default Ubuntu included.
+    # (22.04's assembler lacks the AVX-VNNI-INT8 instructions of the CPU expert kernels.)
+    runs-on: ubuntu-24.04
     timeout-minutes: 240
     permissions:
       contents: write
@@ -41,11 +43,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Compiler (GCC 13) and Ninja
+      - name: Compiler (GCC 14) and Ninja
         run: |
-          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-13 g++-13 ninja-build
+          sudo apt-get install -y --no-install-recommends gcc-14 g++-14 ninja-build
 
       - name: CUDA toolchain (pinned NVIDIA packages, the same as the test benches)
         run: echo "CUDA_DIR=$(tools/cuda_toolchain.sh "$RUNNER_TEMP/cuda-tc")" >> "$GITHUB_ENV"
@@ -57,7 +58,7 @@ jobs:
           -DBUILD_TESTING=OFF
           -DVOR_MODELS=qwen4exp
           -DCMAKE_CUDA_ARCHITECTURES=89
-          -DCMAKE_C_COMPILER=gcc-13 -DCMAKE_CXX_COMPILER=g++-13 -DCMAKE_CUDA_HOST_COMPILER=g++-13
+          -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_CUDA_HOST_COMPILER=g++-14
           -DCUDAToolkit_ROOT="$CUDA_DIR" -DCMAKE_CUDA_COMPILER="$CUDA_DIR/bin/nvcc"
           "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
 
