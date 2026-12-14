@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# VÖR Skill CLI: start, stop and inspect the VÖR server that the VÖR skill and the VÖR Claude Launcher use.
+#   vor-skill profiles | check | start [PROFILE] [--switch] | status | stop [--force]
+set -euo pipefail
+SKILL=${VOR_SKILL:-$HOME/.claude/skills/vor/scripts/vor_local.py}
+PY=${VOR_PYTHON:-python3}
+die() { echo "vor-skill: $*" >&2; exit 1; }
+[[ -f $SKILL ]] || die "the VÖR skill is not installed ($SKILL); run integrations/claude-code/install.sh"
+foreign_gpu_mib() {   # MiB of VRAM used by processes other than a VÖR engine
+  command -v nvidia-smi >/dev/null || { echo 0; return; }
+  local mine; mine=$(pgrep -x vor | tr '\n' '|'); mine=${mine%|}
+  nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits 2>/dev/null |
+    awk -F', ' -v m="^(${mine:-none})$" '$1 !~ m {s+=$2} END {print s+0}'
+}
+case "${1:-}" in
+  profiles|check|status) exec "$PY" "$SKILL" "$1" ;;
+  start)
+    shift; prof=()
+    if [[ ${1:-} && ${1:0:1} != - ]]; then prof=(--profile "$1"); shift; fi
+    f=$(foreign_gpu_mib); (( f < 1024 )) || die "the GPU has ${f} MiB in use by other processes; not starting (nothing was stopped)"
+    exec "$PY" "$SKILL" start "${prof[@]}" "$@" ;;
+  stop) shift; exec "$PY" "$SKILL" stop "$@" ;;
+  *) die "usage: vor-skill profiles | check | start [PROFILE] [--switch] | status | stop [--force]" ;;
+esac

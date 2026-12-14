@@ -1,0 +1,17 @@
+# AGENTS.md
+
+VÖR is a local inference engine for NVIDIA GPUs. The tested target is Ada (sm_89) on Linux x86-64; WSL2 and native
+Windows are in progress. Mixture-of-experts models run across three tiers: GPU, system RAM and NVMe SSD.
+
+## Rules
+
+[CONTRIBUTING.md](CONTRIBUTING.md) is the project's rulebook and applies to agents in full: scope, platform and model layering, one fast path, what every change must include, benchmark hygiene, commits and docs. The rules below are only for agents.
+
+- **Design the end state first.** Before writing code, design the architecture properly and read similar code. If a model already implements the feature, reuse that logic or make it shared. Do not propose features or improvements before testing them and checking the architecture.
+- **Flag odd numbers.** Sanity-check every result before reporting it (size against speed, run-to-run spread, earlier numbers) and report anything odd with its suspected cause.
+- **Read before answering.** Check the code, docs and existing results before stating a fact about VÖR.
+- **Prevent duplicate PRs and require evidence.** Before proposing or opening a PR, check open issues and PRs for the same work. Don’t claim ABBA or KLD validation is complete unless the underlying run evidence is available, verifiable, and tied to the candidate and baseline revisions.
+- **No amends, no force-pushes.** Always make new commits.
+- **PR merges.** Use rebase and merge so commit messages keep their titles (prefer rebase and merge for larger commits; squash is fine for smaller commits).
+- **Don't push or publish anywhere** (GitHub, HF, any remote) without the user's approval.
+- **Don't write tools nobody asked for.**

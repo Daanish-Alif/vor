@@ -1,0 +1,60 @@
+name: Bug Report
+description: Report a crash, build failure, speed regression, or unexpected behavior in VÖR
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue with VÖR! Please fill out the details below so we can reproduce it on Ada (`sm_89`) hardware.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug or unexpected behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: command
+    attributes:
+      label: Exact command and flags
+      description: Paste the full `vor` or `vor-bench` command you ran.
+      render: shell
+    validations:
+      required: true
+
+  - type: input
+    id: model
+    attributes:
+      label: Model and quant
+      description: e.g. `Qwen4-35B-A3B-UD-Q8_K_XL-exact.vor`
+    validations:
+      required: true
+
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware and OS
+      description: GPU model + VRAM, CPU, system RAM, OS, and CUDA/driver version if known.
+      placeholder: |
+        - GPU: e.g. RTX 4060 Ti (16 GB) / RTX 4090 (24 GB)
+        - CPU: e.g. Ryzen 7 7700 / Core i7-13700
+        - RAM: e.g. 32 GB
+        - OS: e.g. Ubuntu 24.04 / WSL2 on Windows 11
+    validations:
+      required: true
+
+  - type: input
+    id: commit
+    attributes:
+      label: Commit hash or release
+      description: Output of `git rev-parse --short HEAD` or release tag.
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or error output
+      description: Paste any terminal output or `engine.log` lines around the failure.
+      render: text

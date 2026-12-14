@@ -1,0 +1,10 @@
+build
+dist
+.venv
+models
+**/__pycache__
+**/*.pyc
+*.vor
+**/*.vor
+**/*.tar.gz
+**/*.zip

@@ -1,0 +1,118 @@
+# VÖR
+
+**High-fidelity local inference. Optimize computation, not intelligence.**
+
+VÖR runs large mixture-of-experts language models on one consumer NVIDIA GPU at long context, **without changing the
+model's weights**. Experts are placed across three tiers: the GPU, system RAM and NVMe SSD. The KV cache streams
+between VRAM and RAM. Precision and context are never reduced silently to make a model fit.
+
+> **Status: v0.1.0-alpha.1, in development.** Linux x86-64 with an NVIDIA Ada GPU (sm_89) is the tested target.
+> WSL2 is being validated. Native Windows is planned for alpha.2.
+
+## What it runs today
+
+| Model | Weights | Context | Tested on |
+|---|---|---|---|
+| Qwen4-35B-A3B | Unsloth UD-Q8_K_XL, exact (byte-identical tensors) | 256K | Test bench A: 16 GB RTX 40 series GPU, 32 GB RAM |
+
+More models will be added as they are tested.
+
+## Profiles
+
+A profile is a complete, versioned launch recipe: engine settings plus the expert rank lists.
+
+| Profile | GPU expert ranking | RAM/SSD ranking | Status | Notes |
+|---|---|---|---|---|
+| `c14` | general | coding | **default** | fastest; decoding matches `c4.1` on the reference fingerprint |
+| `c4.1` | general | general | stable | the conservative choice; highest score on the exact-260K context test |
+| `c6` | coding | coding | experimental | |
+
+Each profile names the hardware it was tuned for, for example `c14-vram16gb-ram32gb` (16 GB of VRAM, 32 GB of RAM).
+
+## Install (Linux, and Linux inside WSL2)
+
+You need an NVIDIA Ada GPU (RTX 40 series), about 140 GB of free disk on an NVMe SSD (62 GB download, 64 GB converted
+model file, build), and at least 32 GB of RAM.
+
+### 1. Prerequisites
+
+- An NVIDIA driver of the R580 branch or newer. In WSL2, install the driver on **Windows** only; never install a Linux
+  GPU driver inside WSL.
+- GCC 13 or newer, CMake 3.24 or newer, Ninja, Python 3.12 or newer with venv, and git. On Ubuntu 24.04:
+  `sudo apt install build-essential cmake ninja-build python3-venv git`. CUDA comes from NVIDIA's Python packages
+  (next step); no system CUDA install is needed.
+
+### 2. Build
+
+```sh
+git clone https://github.com/Daanish-Alif/vor && cd vor
+CUDA=$(tools/cuda_toolchain.sh .cuda)                                   # NVIDIA's CUDA 13.5 packages, pinned
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVOR_MODELS=qwen4exp -DCMAKE_CUDA_ARCHITECTURES=89 \
+    -DCUDAToolkit_ROOT=$CUDA -DCMAKE_CUDA_COMPILER=$CUDA/bin/nvcc
+cmake --build build -j
+export LD_LIBRARY_PATH=$PWD/.cuda/cuda/lib64
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt     # the server's Python packages
+bin/vor --version                                                       # v0.1.0-alpha.1
+```
+
+### 3. Download and convert the model
+
+The source is Unsloth's `Qwen4-35B-A3B-GGUF`, quantization `UD-Q8_K_XL`, at a pinned revision:
+
+```sh
+.venv/bin/pip install huggingface_hub
+.venv/bin/hf download unsloth/Qwen4-35B-A3B-GGUF --revision 85a51187d937d87d799be9a10fa30732ee31432c \
+    --include "UD-Q8_K_XL/*" --local-dir models/src
+sha256sum models/src/UD-Q8_K_XL/*.gguf
+#   fd55f4db710a8b485d1cbc9fdf251e3e66291c23b97c7215cd97f327687fa9c7  ...-00001-of-00002.gguf
+#   537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e  ...-00002-of-00002.gguf
+
+G=models/src/UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf
+.venv/bin/python tools/convert/convert.py --gguf $G --no-vision --exact --name "Qwen4-35B-A3B UD-Q8_K_XL exact" \
+    --out models/Qwen4-35B-A3B-UD-Q8_K_XL-exact.vor
+.venv/bin/python tools/convert/convert.py --gguf $G --no-vision --verify models/Qwen4-35B-A3B-UD-Q8_K_XL-exact.vor
+sha256sum models/Qwen4-35B-A3B-UD-Q8_K_XL-exact.vor
+#   f2e36e129a2747e6f1e593119b80962f781b3c3b9be31969172ef4690083e0c9
+```
+
+The conversion needs about 22 GB of RAM and a few minutes. `--verify` must end with `0 differ`. After that the GGUF
+files can be deleted.
+
+### 4. Run
+
+```sh
+bin/vor serve --config my.json      # my.json: see below
+```
+
+```json
+{"version": 2,
+ "models": [{"model": "models/Qwen4-35B-A3B-UD-Q8_K_XL-exact.vor", "vision": "off"}],
+ "engine": {"profile": "c14-vram16gb-ram32gb", "spec": 0},
+ "server": {"host": "127.0.0.1", "port": 8094}}
+```
+
+For Claude Code, `integrations/claude-code/install.sh --model models/Qwen4-35B-A3B-UD-Q8_K_XL-exact.vor` installs the
+VÖR skill (`~/.claude/skills/vor`), the VÖR Skill CLI (`vor-skill`) and the experimental VÖR Claude Launcher
+(`vor-claude`).
+
+### WSL2 notes
+
+- WSL2 gives Linux only half of the Windows RAM by default. Set the amount in `%UserProfile%\.wslconfig` and run
+  `wsl --shutdown` afterwards, for example on a 64 GB machine:
+  ```ini
+  [wsl2]
+  memory=56GB
+  swap=0
+  ```
+- Keep the model file inside the Linux file system (for example `~/vor/models`), not under `/mnt/c`: reads through
+  `/mnt/c` are many times slower.
+- The shipped profiles are tuned for 16 GB of VRAM and 32 GB of RAM. Profiles for 8 GB GPUs are in development.
+
+## APIs
+
+VÖR serves OpenAI-compatible (`/v1/chat/completions`, `/v1/completions`, `/v1/responses`) and Anthropic-compatible
+(`/v1/messages`) endpoints on `127.0.0.1` by default. On any other address, set an API key with `--api-key`; the server warns when none is set.
+
+## License
+
+MIT; see `LICENSE`. Third-party notices are in `THIRD_PARTY_LICENSES`.
