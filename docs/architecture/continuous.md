@@ -1,6 +1,6 @@
 # Continuous batching
 
-> **Scope:** VÖR v0.1.0-alpha.1 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
+> **Scope:** VÖR v0.1.0-alpha.2 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
 
 How a model's requests share the card without fixed slots, for engine contributors: requests are admitted as the KV pool
 has room, prompts read beside running requests' windows, and a short pool preempts the newest request instead of ending

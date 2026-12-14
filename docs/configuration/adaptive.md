@@ -1,6 +1,6 @@
 # Adaptive expert tier
 
-> **Scope:** VÖR v0.1.0-alpha.1 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
+> **Scope:** VÖR v0.1.0-alpha.2 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
 
 Flash-Next only. The GPUs hold part of the experts. The adaptive tier counts what the conversation routes to and, in rounds beside decode, moves the most
 used experts into VRAM. The defaults are the fastest the project measured.

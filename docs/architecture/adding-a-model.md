@@ -1,6 +1,6 @@
 # Adding a model
 
-> **Scope:** VÖR v0.1.0-alpha.1 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
+> **Scope:** VÖR v0.1.0-alpha.2 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
 
 A model lives in `src/models/<arch>/` and `include/vor/models/<arch>/`. Shared code never names it
 (`tools/check_model_layering.sh` checks this).

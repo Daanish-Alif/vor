@@ -1,6 +1,6 @@
 # Sampling and thinking
 
-> **Scope:** VÖR v0.1.0-alpha.1 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
+> **Scope:** VÖR v0.1.0-alpha.2 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
 
 A request's sampling fields win. A field it leaves out takes the server option of the same name, then the model file's `sampling`
 default, then the engine's. A greedy request (`temperature` 0) takes no penalty from those defaults, only its own. `/props`

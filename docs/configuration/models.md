@@ -1,6 +1,6 @@
 # Models and the router
 
-> **Scope:** VÖR v0.1.0-alpha.1 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
+> **Scope:** VÖR v0.1.0-alpha.2 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
 
 Several models share one server. A request's `model` field picks one, and one is loaded at a time. A swap ends one engine process
 and starts the next, or [parks](#parking-models-in-ram) it.

@@ -1,6 +1,6 @@
 # `.vor` file format changelog
 
-> **Scope:** VÖR v0.1.0-alpha.1 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
+> **Scope:** VÖR v0.1.0-alpha.2 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
 
 The version is the `u32` after the magic in the file's header. The engine reads one version; the
 [model file](model-file.md) page describes the current one.

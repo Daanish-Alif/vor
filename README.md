@@ -6,7 +6,7 @@ VÖR runs large mixture-of-experts language models on one consumer NVIDIA GPU at
 model's weights**. Experts are placed across three tiers: the GPU, system RAM and NVMe SSD. The KV cache streams
 between VRAM and RAM. Precision and context are never reduced silently to make a model fit.
 
-> **Status: v0.1.0-alpha.1, in development.** Linux x86-64 with an NVIDIA Ada GPU (sm_89) is the tested target.
+> **Status: v0.1.0-alpha.2, in development.** Linux x86-64 with an NVIDIA Ada GPU (sm_89) is the tested target.
 > WSL2 is being validated. Native Windows is planned for alpha.2.
 
 ## What it runs today
@@ -99,7 +99,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVOR_MODELS=qwen4exp -D
 cmake --build build -j
 export LD_LIBRARY_PATH=$PWD/.cuda/cuda/lib64
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt     # the server's Python packages
-bin/vor --version                                                       # v0.1.0-alpha.1
+bin/vor --version                                                       # v0.1.0-alpha.2
 ```
 
 #### 3. Download and convert the model

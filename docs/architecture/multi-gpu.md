@@ -1,6 +1,6 @@
 # Several GPUs
 
-> **Scope:** VÖR v0.1.0-alpha.1 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
+> **Scope:** VÖR v0.1.0-alpha.2 supports **Qwen4-35B-A3B** only. Other models named on this page come from the upstream engine's code, are not built into VÖR releases, and are not supported until they are tested.
 
 How a run uses more than one card, for engine contributors. The user picks the cards and the mode; shared code places the work
 and reports it; each model fills a small contract per mode. The engine never prices or picks a mode, and a card is never left

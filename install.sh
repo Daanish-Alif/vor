@@ -307,7 +307,10 @@ PY
 # Launch profile (owner decision D28): a machine with the GPU and RAM a tuned profile was made for gets that profile
 # (C14 first); any other machine gets C14 with its memory settings computed at each start ("c14-this-machine").
 choose_profile() {
-  if [[ -n $PROFILE ]]; then
+  if [[ $PROFILE == c14-this-machine ]]; then      # computed at install, so not in the release's profiles/
+    MACHINE_PROFILE=yes; PROFILE_FROM_FLAG=yes; PROFILE_WHY="C14 with memory settings computed for $VRAM_GB GB VRAM and $RAM_GIB GiB RAM"
+    return
+  elif [[ -n $PROFILE ]]; then
     [[ -f $ROOT/profiles/$PROFILE.json ]] || die "no profile $PROFILE (installed: $(ls "$ROOT/profiles" | sed 's/\.json$//' | tr '\n' ' '))"
     PROFILE_WHY="chosen with --profile"; PROFILE_FROM_FLAG=yes; return
   fi

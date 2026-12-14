@@ -3,14 +3,14 @@
 # CUDA packages and packaging as the GitHub release workflow, so the result runs wherever the release runs.
 # Needs rootless Podman (or Docker: CONTAINER=docker). No GPU is used.
 #
-#   tools/build_in_container.sh [--tag v0.1.0-alpha.1] [--out DIR] [--jobs N] [--memory 20g]
+#   tools/build_in_container.sh [--tag v0.1.0-alpha.2] [--out DIR] [--jobs N] [--memory 20g]
 #
 # The source (git-tracked plus new, non-ignored files) is copied to a work folder, so this checkout's own build/ and
 # bin/ are never touched. The work folder (default ~/.cache/vor-build, VOR_BUILD_CACHE) keeps the CUDA packages and a
 # ccache between builds, which makes rebuilds fast. The container has a hard memory cap and no swap.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-TAG=v$(sed -nE 's/^project\(vor VERSION ([0-9.]+).*/\1/p' "$ROOT/CMakeLists.txt")-alpha.1
+TAG=v$(sed -nE 's/^project\(vor VERSION ([0-9.]+).*/\1/p' "$ROOT/CMakeLists.txt")$(sed -nE 's/.*VOR_VERSION_LABEL "\$\{PROJECT_VERSION\}(-[a-z]+\.[0-9]+)".*/\1/p' "$ROOT/CMakeLists.txt")
 OUT=$ROOT/dist; JOBS=$(nproc); MEM=20g
 while [[ $# -gt 0 ]]; do
   case $1 in
