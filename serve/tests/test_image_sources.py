@@ -78,7 +78,19 @@ class ImageServer(unittest.TestCase):
         self.svc.image_sources = self.sources
         self.httpd = None
 
-    def start(self, host=None, peer=None, **attrs):
+    def start(self, host=None, peer=None, remote=False, **attrs):
+        eff = peer if peer is not None else self.peer
+        if eff is None:
+            self._remote_peer = remote or False
+        elif eff[0] is None:
+            self._remote_peer = True
+        else:
+            self._remote_peer = remote or not loopback_peer(eff[0][0])
+        if self._remote_peer:
+            attrs.setdefault("api_key", "image-test-key")
+        elif "api_key" not in attrs and getattr(self.svc, "api_key", None) == "image-test-key":
+            attrs["api_key"] = None
+        self._api_key = attrs.get("api_key")
         for k, v in attrs.items():
             setattr(self.svc, k, v)
         peer = peer if peer is not None else self.peer
@@ -102,6 +114,10 @@ class ImageServer(unittest.TestCase):
     def post(self, path, body, headers=None, host="127.0.0.1", source_address=None):
         c = http.client.HTTPConnection(host, self.port, timeout=30, source_address=source_address)
         h = {"Content-Type": "application/json"} | (headers or {})
+        key = getattr(self, "_api_key", None)
+        remote = getattr(self, "_remote_peer", False) or (source_address is not None and not loopback_peer(source_address[0]))
+        if key and remote and not any(k.lower() in ("authorization", "x-api-key") for k in h):
+            h["Authorization"] = f"Bearer {key}"
         c.request("POST", path, json.dumps(body), h)
         r = c.getresponse()
         raw = r.read()
@@ -240,7 +256,7 @@ class RealPeers(ImageServer):
         addresses = lan_addresses()
         if not addresses:
             self.skipTest("no LAN address here")
-        self.start(host="0.0.0.0")
+        self.start(host="0.0.0.0", remote=True)
         self.assertRefused(self.chat(str(self.image), host=addresses[0]), "--image-dir")
         self.assertReadIt(self.post("/v1/chat/completions", openai_body(DATA), host=addresses[0]))
 
@@ -248,7 +264,7 @@ class RealPeers(ImageServer):
         addresses = lan_addresses()
         if not addresses:
             self.skipTest("no LAN address here")
-        self.start(host="0.0.0.0")
+        self.start(host="0.0.0.0", remote=True)
         self.assertRefused(self.chat("https://images.example/a.png", host=addresses[0]), "--image-url-host")
 
 

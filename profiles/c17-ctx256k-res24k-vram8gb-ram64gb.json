@@ -2,8 +2,8 @@
     "schema": "vor-profile/1",
     "id": "c17",
     "variant": "c17-ctx256k-res24k-vram8gb-ram64gb",
-    "status": "experimental",
-    "note": "Experimental, for 8 GB GPUs. C14's ranking with 24K tokens of the conversation in VRAM (C14: 32K), which leaves room for more experts: prompts read about 60% faster on Test bench B (885 vs 557 tokens/s); conversation cache 8 GiB RAM, 32 GiB disk. Minimum RAM and KL check pending.",
+    "status": "stable",
+    "note": "Stable, for 8 GB GPUs. C14's ranking with 24K tokens of the conversation in VRAM (C14: 32K), which leaves room for more experts: prompts read about 60% faster on Test bench B (885 vs 557 tokens/s); conversation cache 8 GiB RAM, 32 GiB disk. KL at 256K: 0.000655 on Test bench A (C14.1: 0.000584). For 48 GB of RAM use c17-ctx256k-res24k-vram8gb-ram48gb.",
     "min_engine": "0.1.0-alpha.1",
     "model": {
         "name": "Qwen4-35B-A3B",

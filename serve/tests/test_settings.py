@@ -68,7 +68,7 @@ class Settings(Base):
     def test_bad_values_write_nothing(self):
         before = self.config.read_text()
         for change in ({"max_context": 1000}, {"temperature": 5}, {"reasoning_effort": "max!"}, {"api_key": "short"},
-                       {"profile": "nope"}, {"profile": "c14.1"}, {"surprise": 1}, {"network": True}):
+                       {"profile": "nope"}, {"profile": "c14.1"}, {"surprise": 1}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 settings.write(str(self.config), change, self.root)
         self.assertEqual(self.config.read_text(), before)
@@ -84,11 +84,10 @@ class Settings(Base):
         settings.write(str(self.config), {"ram_budget_gib": None}, self.root)
         self.assertNotIn("resident-budget-gib", self.cfg()["engine"])
 
-    def test_network_needs_a_key_and_the_key_cannot_go_while_open(self):
-        settings.write(str(self.config), {"api_key": "a-long-enough-key", "network": True}, self.root)
+    def test_network_can_be_switched_on_before_any_key_or_device(self):
+        settings.write(str(self.config), {"network": True}, self.root)
         self.assertEqual(self.cfg()["server"]["host"], "0.0.0.0")
-        with self.assertRaises(ValueError):
-            settings.write(str(self.config), {"api_key": None}, self.root)
+        settings.write(str(self.config), {"api_key": "a-long-enough-key"}, self.root)
         key = self.tmp / "api-key"
         self.assertEqual(self.cfg()["server"]["api-key-file"], str(key.resolve()))
         self.assertEqual(key.read_text(), "a-long-enough-key\n")

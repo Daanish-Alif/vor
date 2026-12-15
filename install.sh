@@ -521,6 +521,14 @@ finish_client() {
   say "  Remove access    on the server, Settings → Devices and apps → Remove"
   say "  Nothing else     no GPU driver, model or engine was installed on this machine"
   say ""
+  case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *)
+      say "  ! the commands are in ~/.local/bin, which this shell does not have on its PATH yet:"
+      say "    log out and back in, or run: source ~/.profile"
+      say ""
+      ;;
+  esac
   say "  ${D}VÖR: $TAGLINE$R"
   say ""
 }

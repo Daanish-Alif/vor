@@ -166,9 +166,6 @@ def make_handler(target: Service | Router):
     if getattr(shared, "lockout", None) is None:
         shared.lockout = Lockout()
 
-    def n_paired() -> int:
-        return shared.devices.count() if shared.devices is not None else 0
-
     def device_match(given: str):
         return shared.devices.match(given) if given and shared.devices is not None else None
 
@@ -556,8 +553,8 @@ def make_handler(target: Service | Router):
                 return False
             auth = self.headers.get("Authorization", "")
             given = auth[7:].strip() if auth.lower().startswith("bearer ") else self.headers.get("x-api-key", "")
-            # without a hand-set API key: open when nothing is paired, and programs on this computer stay trusted
-            if not shared.api_key and (n_paired() == 0 or loopback_peer(self.client_address[0])):
+            # without a hand-set API key: programs on this computer stay trusted
+            if not shared.api_key and loopback_peer(self.client_address[0]):
                 return True
             if shared.api_key and key_matches(given, shared.api_key):
                 shared.lockout.success(peer)
@@ -569,7 +566,11 @@ def make_handler(target: Service | Router):
                 return True
             if given:
                 shared.lockout.failure(peer)
-            self._json(401, {"error": {"type": "authentication_error", "message": "missing or wrong API key"}})
+            if not shared.api_key and not loopback_peer(self.client_address[0]):
+                self._json(401, {"error": {"type": "authentication_error", "message":
+                             "this server needs a key: pair this device (Settings \u2192 Devices and apps \u2192 Add a device on the server) or use an app key"}})
+            else:
+                self._json(401, {"error": {"type": "authentication_error", "message": "missing or wrong API key"}})
             return False
 
         @starting_guard
@@ -701,9 +702,8 @@ def make_handler(target: Service | Router):
                                             "progress": pct / 100.0 if isinstance(pct, (int, float)) else None,
                                             "message": message},
                                       {"Retry-After": str(RETRY_AFTER_S)})
-                if (shared.api_key or n_paired() > 0) and not self._key_ok():
-                    if not loopback_peer(self.client_address[0]):
-                        return self._json(200, {"service": "vor", "status": "ok", "auth": "required", "pairing": True})
+                if not loopback_peer(self.client_address[0]) and not self._key_ok():
+                    return self._json(200, {"service": "vor", "status": "ok", "auth": "required", "pairing": True})
                 self._json(200, body)
             elif path == "/status":
                 if not self._authorized():                  # it shows the last answer's tail

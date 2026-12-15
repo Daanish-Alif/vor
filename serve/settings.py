@@ -47,13 +47,6 @@ def _model(cfg: dict) -> dict:
     return models[0] if isinstance(models, list) and models and isinstance(models[0], dict) else {}
 
 
-def paired(config: str | None) -> int:
-    """Devices and apps paired with this server (their keys count like an API key for network access)."""
-    try:
-        return len(json.loads((Path(config).resolve().parent / "security" / "devices.json").read_text())["devices"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return 0
-
 
 def read(config: str | None, root: Path = ROOT) -> dict:
     """What the page shows."""
@@ -150,12 +143,7 @@ def write(config: str | None, change: dict, root: Path = ROOT) -> dict:
         v = change["network"]
         if not isinstance(v, bool):
             raise ValueError("network: true or false")
-        if v and not server.get("api-key-file") and not paired(config):
-            raise ValueError("other devices may connect only with an API key or a paired device: add one first")
         server["host"] = NETWORK if v else LOOPBACK
-    if not server.get("api-key-file") and not paired(config) and \
-            server.get("host", LOOPBACK) not in ("127.0.0.1", "localhost", "::1"):
-        raise ValueError("other devices may connect only with an API key: set one, or turn network access off")
     # the profile first, the context and RAM budget after it: the engine reads its flags in order and a later one wins
     for k in ("max-context", "resident-budget-gib"):
         if k in engine:

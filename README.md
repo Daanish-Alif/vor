@@ -26,7 +26,7 @@ A profile is a complete, versioned launch recipe: engine settings plus the exper
 | `c14.1` | general | coding | **default** | fastest; decoding matches `c4.2` on the reference fingerprint |
 | `c4.2` | general | general | stable | the conservative choice; highest score on the exact-260K context test |
 | `c6.1` | coding | coding | experimental | |
-| `c17` | general | coding | experimental | for 8 GB GPUs: C14.1's ranking, 24K tokens of the conversation in VRAM |
+| `c17` | general | coding | stable | for 8 GB GPUs: C14.1's ranking, 24K tokens of the conversation in VRAM |
 
 Every profile keeps a conversation cache (RAM and disk): a conversation that comes back, also after a restart, is
 read from the cache in about a second instead of being read again. What changed in each profile: `CHANGELOG.md`.

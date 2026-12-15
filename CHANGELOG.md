@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- C17 (both variants) is now stable. Its 256K KL check is settled: with C17's settings on Test bench A the KL against the full-VRAM FP16 reference is 0.000655 (C14.1: 0.000584; noise floor 0.000464). The 0.0024 measured on Test bench B comes from the 8 GB GPU, where most experts run on the CPU and its kernels round activations to 8 bits: any profile on an 8 GB GPU shows it, with perplexity not worse.
+- Network access can be switched on before any device or key exists. A request from another computer always needs a key (a paired device's or an app's); without one it sees only "key required", and pairing stays open. This fixes the first-time setup, where a device could not pair because network access needed a paired device first.
+- The client install says when `~/.local/bin` is not on the shell's PATH yet, and how to fix it (log out and in, or `source ~/.profile`).
+
 ## [v0.1.0-alpha.3] - 2026-12-15
 
 ### Added

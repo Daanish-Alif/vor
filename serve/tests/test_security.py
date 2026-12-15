@@ -327,6 +327,29 @@ class OverHttp(unittest.TestCase):
                 head = s.recv(4096)
             self.assertTrue(head.startswith(b"HTTP/1.0 413"), (path, head[:80]))
 
+    def test_health_is_minimal_for_a_network_peer_with_nothing_paired(self):
+        cls = make_handler(self.svc)
+        h = cls.__new__(cls)
+        h.client_address = ("192.0.2.7", 50000)
+        h.headers = {}
+        calls = []
+        h._json = lambda code, body, hdrs=None: calls.append((code, body))
+        self.assertFalse(h._key_ok())
+
+    def test_network_peer_needs_a_key_even_with_nothing_paired(self):
+        cls = make_handler(self.svc)
+        h = cls.__new__(cls)
+        h.client_address = ("192.0.2.7", 50000)
+        h.headers = {}
+        h.path = "/v1/models"
+        sent = []
+        h._json = lambda status, body, *a, **k: sent.append((status, body))
+        self.assertFalse(h._authorized())
+        self.assertEqual(sent[0][0], 401)
+        h.client_address = ("127.0.0.1", 50000)
+        sent.clear()
+        self.assertTrue(h._authorized())
+
     def test_cors_rejects_control_chars_in_requested_headers(self):
         self.start(cors_origins=["https://chat.example.com"])
         for bad in (b"X-Foo\x00Bar", b"X-Foo\x0bBar", b"X-Foo\x7fBar", b"X-Foo\r\n X-Bar"):

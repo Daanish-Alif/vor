@@ -2,8 +2,8 @@
     "schema": "vor-profile/1",
     "id": "c17",
     "variant": "c17-ctx256k-res24k-vram8gb-ram48gb",
-    "status": "experimental",
-    "note": "Experimental, for 8 GB GPUs with 48 GB of RAM: C17 at the full 256K context with every expert in VRAM or RAM, none read from the SSD (VÖR needs about 41 GiB). Same settings as the 64 GB variant.",
+    "status": "stable",
+    "note": "Stable, for 8 GB GPUs with 48 GB of RAM: C17 at the full 256K context with every expert in VRAM or RAM, none read from the SSD (VÖR needs about 41 GiB). Same settings as the 64 GB variant.",
     "min_engine": "0.1.0-alpha.1",
     "model": {
         "name": "Qwen4-35B-A3B",

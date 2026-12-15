@@ -55,13 +55,13 @@
      "id": "c17-ctx256k-res24k-vram8gb-ram64gb",
      "vram_gb": 8,
      "ram_gb": 64,
-     "label": "C17 for 8 GB GPUs: experimental (C14 tuned for 8 GB VRAM)"
+     "label": "C17 for 8 GB GPUs: stable (C14 tuned for 8 GB VRAM)"
     },
     {
      "id": "c17-ctx256k-res24k-vram8gb-ram48gb",
      "vram_gb": 8,
      "ram_gb": 48,
-     "label": "C17 for 8 GB GPUs with 48 GB RAM: experimental (full 256K context, nothing from the SSD)"
+     "label": "C17 for 8 GB GPUs with 48 GB RAM: stable (full 256K context, nothing from the SSD)"
     }
    ]
   }
