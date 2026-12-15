@@ -3,7 +3,7 @@
 # CUDA packages and packaging as the GitHub release workflow, so the result runs wherever the release runs.
 # Needs rootless Podman (or Docker: CONTAINER=docker). No GPU is used.
 #
-#   tools/build_in_container.sh [--tag v0.1.0-alpha.2] [--out DIR] [--jobs N] [--memory 20g]
+#   tools/build_in_container.sh [--tag v0.1.0-alpha.3] [--out DIR] [--jobs N] [--memory 20g]
 #
 # The source (git-tracked plus new, non-ignored files) is copied to a work folder, so this checkout's own build/ and
 # bin/ are never touched. The work folder (default ~/.cache/vor-build, VOR_BUILD_CACHE) keeps the CUDA packages and a

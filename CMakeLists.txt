@@ -12,7 +12,7 @@ if(WIN32 AND NOT DEFINED CMAKE_CUDA_RUNTIME_LIBRARY)
 endif()
 project(vor VERSION 0.1.0 LANGUAGES C CXX CUDA)
 # the release label printed by `vor --version`: PROJECT_VERSION plus the pre-release tag
-set(VOR_VERSION_LABEL "${PROJECT_VERSION}-alpha.2")
+set(VOR_VERSION_LABEL "${PROJECT_VERSION}-alpha.3")
 include(cmake/target_arch.cmake)
 # The version reaches the sources that print it as a header (on the include path of the targets that hold them), not
 # as a definition on every compile command: a new version recompiles those sources alone.
