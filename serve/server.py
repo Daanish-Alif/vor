@@ -14,6 +14,7 @@ from __future__ import annotations
 import faulthandler
 import json
 import os
+import socket
 import signal
 import sys
 import threading
@@ -46,6 +47,7 @@ from serve.engine.vision import (EngineVision, Vision, check_gpu, child_env, eng
                                  VIDEO_MAX_TOKENS, gpu_text, gpus_in_play, model_plan, vision_card, vision_env, vision_item)
 from serve.models import dialect_for  # noqa: E402
 from serve.handler import Server, serve  # noqa: E402
+from serve.devices import Devices, Lockout, ensure_certificate, short_fingerprint, tls_context  # noqa: E402
 from serve.security import (LOOPBACK_NAMES, allowed_hosts_of, api_key_from_file, api_key_of,  # noqa: E402
                             exposed_without_key, lan_addresses, origins_of)
 from serve.router import Router  # noqa: E402
@@ -602,6 +604,23 @@ def main() -> int:
     argv = sys.argv[1:]
     config = getattr(a, "config", None) or next((argv[i + 1] for i, x in enumerate(argv[:-1]) if x == "--config"), None)
     shared.config_path = str(Path(config).resolve()) if config else None     # the settings page edits this file
+    shared.security_dir = (Path(config).resolve().parent / 'security' if config
+                           else Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'vor' / 'security')
+    shared.devices = Devices(shared.security_dir)
+    shared.lockout = Lockout()
+    if a.host not in LOOPBACK_NAMES:
+        names = ['localhost', '127.0.0.1'] + lan_addresses() + [socket.gethostname()]
+        try:
+            cert, key, fp = ensure_certificate(shared.security_dir, names)
+            shared.tls = tls_context(cert, key)
+            shared.tls_fingerprint = fp
+            print(tagged("tls", "https on, fingerprint " + short_fingerprint(fp)), flush=True)
+        except ValueError as e:
+            print(tagged("error", str(e)), file=sys.stderr)
+            return 2
+    else:
+        shared.tls = None
+        shared.tls_fingerprint = None
     shared.restart = False
     if not a.mock_engine:                               # one VÖR server per user: the run lock and the status file
         problem = instance.claim(a.host, a.port, config)
@@ -630,12 +649,13 @@ def main() -> int:
                  + (" api-key=on" if shared.api_key else "")), flush=True)
     if a.host not in LOOPBACK_NAMES:
         # reachable from other devices: print the addresses
+        scheme = "https" if shared.tls else "http"
         ips = lan_addresses()
         for ip in ips:
-            print(tagged("network", f"http://{url_host(ip)}:{a.port}/v1"), flush=True)
+            print(tagged("network", f"{scheme}://{url_host(ip)}:{a.port}/v1"), flush=True)
         if not ips:
             print(tagged("network", f"port={a.port}"), flush=True)
-        if exposed_without_key(a.host, shared.api_key):
+        if exposed_without_key(a.host, shared.api_key) and shared.devices.count() == 0:
             print(tagged("warning", "no api key, open to the network (--api-key KEY)"), flush=True)
 
     def announcer(s: Service, m):

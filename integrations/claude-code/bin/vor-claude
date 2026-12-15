@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # VÖR Claude Launcher (EXPERIMENTAL): Claude Code with the local VÖR server as its inference backend.
-#   vor-claude [PROFILE] [claude args...]       PROFILE: c14 (default), c4.1, c6 or a full variant name
+#   vor-claude [PROFILE] [claude args...]       PROFILE: c14.1 (default), c4.2, c6.1, c17 or a full variant name
+# With a remote server configured (--remote at install time) it connects to that server instead of starting one.
 # Session-scoped and isolated: its own CLAUDE_CONFIG_DIR (no cloud credentials, history or settings of the normal
 # setup), ANTHROPIC_BASE_URL on loopback, a placeholder token (never a real key), nonessential traffic off, no cloud
 # fallback. Permission prompts stay on. The server is held for the session and stopped when it ends, unless it was
@@ -22,18 +23,24 @@ if ((rc == 3)); then                     # another profile runs, started by hand
 elif ((rc != 0)); then exit $rc; fi
 variant=$(echo "$info" | "$PY" -c "import json,sys;print(json.load(sys.stdin)['profile'])")
 endpoint=$(echo "$info" | "$PY" -c "import json,sys;print(json.load(sys.stdin)['endpoint'])")
+is_remote=$(echo "$info" | "$PY" -c "import json,sys;print(json.load(sys.stdin).get('remote',False))")
 state=${VOR_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/vor}
 cleanup() {
   rm -f "$state/hold"
-  if [[ $was_up != True && -z ${VOR_KEEP:-} ]]; then "$PY" "$SKILL" stop --force >/dev/null 2>&1 || true; fi
+  if [[ $is_remote != True && $was_up != True && -z ${VOR_KEEP:-} ]]; then "$PY" "$SKILL" stop --force >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT INT TERM
 CFG=${VOR_CLAUDE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/vor/claude-config}; mkdir -p "$CFG"; chmod 700 "$CFG"
 model="vor-${variant%%-vram*}"
+if [[ $is_remote == True ]]; then
+  token=$(python3 -c "import json,os;print(json.load(open(os.environ.get('XDG_CONFIG_HOME',os.path.expanduser('~/.config'))+'/vor/local.json')).get('api_key') or 'vor-local-no-cloud')")
+else
+  token=vor-local-no-cloud
+fi
 env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_BEDROCK_BASE_URL -u ANTHROPIC_VERTEX_BASE_URL \
     -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_VERTEX \
   CLAUDE_CONFIG_DIR="$CFG" \
-  ANTHROPIC_BASE_URL="$endpoint" ANTHROPIC_AUTH_TOKEN=vor-local-no-cloud \
+  ANTHROPIC_BASE_URL="$endpoint" ANTHROPIC_AUTH_TOKEN="$token" \
   ANTHROPIC_MODEL=$model ANTHROPIC_DEFAULT_OPUS_MODEL=$model ANTHROPIC_DEFAULT_SONNET_MODEL=$model ANTHROPIC_DEFAULT_HAIKU_MODEL=$model \
   CLAUDE_CODE_SUBAGENT_MODEL=$model CLAUDE_CODE_MAX_OUTPUT_TOKENS=${VOR_CLAUDE_MAX_OUTPUT:-8192} API_TIMEOUT_MS=1800000 \
   CLAUDE_CODE_MAX_CONTEXT_TOKENS=262144 CLAUDE_CODE_MAX_RETRIES=3 \

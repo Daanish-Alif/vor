@@ -34,28 +34,34 @@
    "convert_ram_gb": 22,
    "profiles": [
     {
-     "id": "c14-vram16gb-ram32gb",
+     "id": "c14.1-ctx256k-res32k-vram16gb-ram32gb",
      "vram_gb": 16,
      "ram_gb": 32,
-     "label": "C14, default: fastest"
+     "label": "C14.1, default: fastest, conversation cache"
     },
     {
-     "id": "c4.1-vram16gb-ram32gb",
+     "id": "c4.2-ctx256k-res32k-vram16gb-ram32gb",
      "vram_gb": 16,
      "ram_gb": 32,
-     "label": "C4.1, stable: most conservative"
+     "label": "C4.2, stable: most conservative, conversation cache"
     },
     {
-     "id": "c6-vram16gb-ram32gb",
+     "id": "c6.1-ctx256k-res32k-vram16gb-ram32gb",
      "vram_gb": 16,
      "ram_gb": 32,
-     "label": "C6, experimental"
+     "label": "C6.1, experimental, conversation cache"
     },
     {
-     "id": "c4.1-vram8gb-ram64gb",
+     "id": "c17-ctx256k-res24k-vram8gb-ram64gb",
+     "vram_gb": 8,
+     "ram_gb": 64,
+     "label": "C17 for 8 GB GPUs: experimental (C14 tuned for 8 GB VRAM)"
+    },
+    {
+     "id": "c17-ctx256k-res24k-vram8gb-ram48gb",
      "vram_gb": 8,
      "ram_gb": 48,
-     "label": "C4.1 for 8 GB GPUs: untuned starter (alpha testing)"
+     "label": "C17 for 8 GB GPUs with 48 GB RAM: experimental (full 256K context, nothing from the SSD)"
     }
    ]
   }

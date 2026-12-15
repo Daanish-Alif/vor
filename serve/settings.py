@@ -7,6 +7,7 @@ offers that). The handler allows this only from this computer (loopback), or wit
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -46,6 +47,14 @@ def _model(cfg: dict) -> dict:
     return models[0] if isinstance(models, list) and models and isinstance(models[0], dict) else {}
 
 
+def paired(config: str | None) -> int:
+    """Devices and apps paired with this server (their keys count like an API key for network access)."""
+    try:
+        return len(json.loads((Path(config).resolve().parent / "security" / "devices.json").read_text())["devices"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+
+
 def read(config: str | None, root: Path = ROOT) -> dict:
     """What the page shows."""
     out = {"config": config, "read_only": why_read_only(config), "profiles": [], "contexts": list(CONTEXTS),
@@ -53,7 +62,8 @@ def read(config: str | None, root: Path = ROOT) -> dict:
     for p in profiles.installed(root):
         out["profiles"].append({"variant": p["variant"], "id": p["id"], "status": p["status"], "note": p["note"],
                                 "hardware": profiles.hardware_text(p["hardware"]),
-                                "max_context": int(p["engine"].get("max-context", 262144))})
+                                "max_context": int(p["engine"].get("max-context", 262144)),
+                                "ram_budget_gib": p["engine"].get("resident-budget-gib")})
     if not config:
         return out
     try:
@@ -64,6 +74,7 @@ def read(config: str | None, root: Path = ROOT) -> dict:
     engine, server, model = cfg.get("engine") or {}, cfg.get("server") or {}, _model(cfg)
     out.update(profile=profiles.current(cfg), max_context=engine.get("max-context"),
                reasoning_effort=model.get("reasoning-effort"), temperature=model.get("temperature"),
+               ram_budget_gib=engine.get("resident-budget-gib"),
                api_key=bool(server.get("api-key-file")),
                api_key_file=bool(server.get("api-key-file")) and not _own_key(config, server),
                network=server.get("host", LOOPBACK) not in ("127.0.0.1", "localhost", "::1"),
@@ -78,7 +89,7 @@ def write(config: str | None, change: dict, root: Path = ROOT) -> dict:
         raise ValueError(why)
     if not isinstance(change, dict):
         raise ValueError("expected a JSON object")
-    known = {"profile", "max_context", "reasoning_effort", "temperature", "api_key", "network"}
+    known = {"profile", "max_context", "ram_budget_gib", "reasoning_effort", "temperature", "api_key", "network"}
     extra = set(change) - known
     if extra:
         raise ValueError(f"unknown setting(s): {', '.join(sorted(extra))}")
@@ -99,6 +110,13 @@ def write(config: str | None, change: dict, root: Path = ROOT) -> dict:
             if not isinstance(v, int) or isinstance(v, bool) or v not in CONTEXTS:
                 raise ValueError(f"context: one of {', '.join(map(str, CONTEXTS))}, or null for the profile's own")
             engine["max-context"] = v
+    if "ram_budget_gib" in change:
+        v = change["ram_budget_gib"]
+        engine.pop("resident-budget-gib", None)         # re-added last, like the context
+        if v is not None:
+            if not isinstance(v, int) or isinstance(v, bool) or not 4 <= v <= 1024:
+                raise ValueError("RAM budget: whole GiB from 4 to 1024, or null for the profile's own")
+            engine["resident-budget-gib"] = v
     if "reasoning_effort" in change:
         v = change["reasoning_effort"]
         if v is None:
@@ -132,15 +150,16 @@ def write(config: str | None, change: dict, root: Path = ROOT) -> dict:
         v = change["network"]
         if not isinstance(v, bool):
             raise ValueError("network: true or false")
-        if v and not server.get("api-key-file"):
-            raise ValueError("other devices may connect only with an API key: set one first")
+        if v and not server.get("api-key-file") and not paired(config):
+            raise ValueError("other devices may connect only with an API key or a paired device: add one first")
         server["host"] = NETWORK if v else LOOPBACK
-    if not server.get("api-key-file") and \
+    if not server.get("api-key-file") and not paired(config) and \
             server.get("host", LOOPBACK) not in ("127.0.0.1", "localhost", "::1"):
         raise ValueError("other devices may connect only with an API key: set one, or turn network access off")
-    # the profile first, the context after it: the engine reads its flags in order and a later one wins
-    if "max-context" in engine:
-        engine["max-context"] = engine.pop("max-context")
+    # the profile first, the context and RAM budget after it: the engine reads its flags in order and a later one wins
+    for k in ("max-context", "resident-budget-gib"):
+        if k in engine:
+            engine[k] = engine.pop(k)
     staged = None
     if new_key:                                         # staged first; it replaces the key only once the config is saved
         staged = key_file(config).with_name(KEY_FILE + ".new")
