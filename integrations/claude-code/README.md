@@ -13,7 +13,7 @@ integrations/claude-code/install.sh --model /path/to/Qwen4-35B-A3B-UD-Q8_K_XL-ex
 ```
 
 Options:
-- `--profile`: the default profile (`c14-vram16gb-ram32gb`).
+- `--profile`: the default profile (`c14.1-ctx256k-res32k-vram16gb-ram32gb`).
 - `--port`: the server port (`8094`).
 - `--memory-max`: the server's memory cap (`27G`), applied through a systemd user scope where one exists.
 - `--lock PATH`: a run lock shared with other GPU jobs.

@@ -23,13 +23,18 @@ A profile is a complete, versioned launch recipe: engine settings plus the exper
 
 | Profile | GPU expert ranking | RAM/SSD ranking | Status | Notes |
 |---|---|---|---|---|
-| `c14` | general | coding | **default** | fastest; decoding matches `c4.1` on the reference fingerprint |
-| `c4.1` | general | general | stable | the conservative choice; highest score on the exact-260K context test |
-| `c6` | coding | coding | experimental | |
+| `c14.1` | general | coding | **default** | fastest; decoding matches `c4.2` on the reference fingerprint |
+| `c4.2` | general | general | stable | the conservative choice; highest score on the exact-260K context test |
+| `c6.1` | coding | coding | experimental | |
+| `c17` | general | coding | experimental | for 8 GB GPUs: C14.1's ranking, 24K tokens of the conversation in VRAM |
 
-Each profile names the hardware it was tuned for, for example `c14-vram16gb-ram32gb` (16 GB of VRAM, 32 GB of RAM).
-The installer gives a machine with that GPU and RAM its tuned profile. Any other machine gets `c14-this-machine`: C14's
-ranking and exact math, with the memory budget the engine plans at each start from the memory free then.
+Every profile keeps a conversation cache (RAM and disk): a conversation that comes back, also after a restart, is
+read from the cache in about a second instead of being read again. What changed in each profile: `CHANGELOG.md`.
+
+Each profile names the hardware it was tuned for, for example `c14.1-ctx256k-res32k-vram16gb-ram32gb` (16 GB of VRAM, 32 GB of RAM).
+The installer gives a machine with that GPU and RAM its tuned profile. Any other machine gets an auto-fitted C14.1 named after
+its own VRAM and RAM, for example `c14.1-ctx256k-res32k-auto-vram8gb-ram62gb`: C14.1's ranking and exact math, not tuned for that machine, with
+the memory budget the engine plans at each start from the memory free then.
 
 `vor profiles` lists the installed profiles, `vor profiles use NAME` switches the config file to another one, and the
 Settings page does the same in the browser.
@@ -78,6 +83,71 @@ While it runs, open `http://127.0.0.1:8094/`:
 
 Only one VÖR server runs at a time. A second start, from a terminal or from Claude Code, says which one is running and
 with which profile.
+
+### Updating
+
+```sh
+vor update --check     # is there a newer release, and what changed (only contacts GitHub when you run it)
+vor update             # shows the changes, asks, then installs it; keeps the model, settings and paired devices
+```
+
+It restarts the VÖR server (and on a client the VÖR link) if they were running. `vor update --version TAG` installs a
+given release. VÖR never checks for updates by itself. Running the one-command install again also updates.
+
+### Client only: use a VÖR server on your network
+
+If a VÖR server already runs on another machine on your network, install just the client side: no GPU, no model
+download, only `python3`, `curl` and `tar` needed.
+
+#### On the server
+
+Open the Settings page, turn on network access, then go to Devices and apps and click "Add a device". A pairing code
+(8 characters, valid once for 10 minutes) appears. The server serves HTTPS with its own certificate (generated at
+first start, kept in the config folder's `security/`); the fingerprint is shown on the Settings page and in the log.
+
+#### On the other computer
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Daanish-Alif/vor/main/install.sh | bash
+```
+
+Choose "Client only". The installer does the slow steps first (Claude Code if missing, the client files), then asks for
+the server's address and a pairing code: only then click "Add a device" on the server, so the code (valid 10 minutes)
+cannot run out while it works. A wrong or expired code is asked for again. It pairs, saves the server's certificate
+fingerprint (a changed certificate is refused: someone may be in between) and shows it: check it matches the one
+on the server's Settings page. For scripted installs: `bash -s -- --client https://SERVER:8094 --code CODE --yes`.
+
+It then installs:
+
+- the VÖR skill in remote mode;
+- Claude Code itself, with Anthropic's official installer, if it is missing (you log in on its first run);
+- the MCP tool (`ask_vor` and `vor_status`), registered with `claude mcp add --scope user vor`;
+- `vor-claude`, which connects to the remote server instead of starting a local one.
+
+All of these use a small local link service listening only on `http://127.0.0.1:18094` (`--link-port` to change) that
+forwards to the server over HTTPS with this computer's key. The link runs as a systemd user service (`vor-link`);
+without systemd run `python3 .../integrations/link/vor_link.py serve`.
+
+Settings are saved to `~/.config/vor/local.json` (mode 600). Options: `--link-port PORT`, `--no-mcp`,
+`--no-launcher`, `--yes`.
+
+#### Apps such as Hermes or OpenClaw
+
+Through the local link: base URL `http://127.0.0.1:18094/v1`, any non-empty key. Or directly to the server: base URL
+`https://SERVER:8094/v1` with an app key (Settings → Devices and apps → "Add an app") if the app accepts the server's
+certificate. Known Hermes behaviour: with other provider keys present it may fall back to them; remove them for
+local-only use.
+
+#### Security
+
+- Keys are stored only as SHA-256 hashes.
+- Each device or app can be removed individually at any time (cuts that one off at once).
+- Device and app keys reach the model only; Settings and device management stay on the server's own computer or
+  require a hand-set server API key.
+- 10 wrong keys within 10 minutes block that address for 15 minutes (HTTP 429); 5 wrong pairing codes cancel the
+  current code.
+- Plain HTTP is accepted only from the server's own computer; from the network a plain request gets "use https://".
+- No firewall changes are made by VÖR; open the port only if a client cannot connect.
 
 ### Manual install (build from source)
 
@@ -134,7 +204,7 @@ bin/vor serve --config my.json      # my.json: see below
 ```json
 {"version": 2,
  "models": [{"model": "models/Qwen4-35B-A3B-UD-Q8_K_XL-exact.vor", "vision": "off"}],
- "engine": {"profile": "c14-vram16gb-ram32gb", "spec": 0},
+ "engine": {"profile": "c14.1-ctx256k-res32k-vram16gb-ram32gb", "spec": 0},
  "server": {"host": "127.0.0.1", "port": 8094}}
 ```
 
@@ -153,7 +223,8 @@ VÖR skill (`~/.claude/skills/vor`), the VÖR Skill CLI (`vor-skill`) and the ex
   ```
 - Keep the model file inside the Linux file system (for example `~/vor/models`), not under `/mnt/c`: reads through
   `/mnt/c` are many times slower.
-- The tuned profiles are for 16 GB of VRAM and 32 GB of RAM; other machines get `c14-this-machine` (see Profiles).
+- The tuned profiles are for 16 GB of VRAM and 32 GB of RAM (C17: 8 GB and 64 GB); other machines get
+  `c14.1-ctx256k-res32k-auto-vram<N>gb-ram<N>gb` (see Profiles).
   Tuned profiles for 8 GB GPUs are in development.
 
 ## APIs

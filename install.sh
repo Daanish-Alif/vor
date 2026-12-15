@@ -12,12 +12,17 @@
 #   --version TAG         release to install (default: newest)  --source           build from source instead
 #   --archive FILE        install this release archive (a local file) instead of downloading one
 #   --gguf-dir DIR        use GGUF files already on disk        --vor-file FILE    use a converted .vor already on disk
-#   --profile ID          launch profile (default: a tuned profile made for this machine's GPU and RAM, else C14 with
+#   --profile ID          launch profile (default: a tuned profile made for this machine's GPU and RAM, else C14.1 with
 #                         its memory settings computed for this machine)
 #   --skill | --no-skill  install the Claude Code skill or not  --keep-gguf        keep the GGUF files after converting
 #   --no-test             skip the test question at the end
+#   --client URL          client only: pair with the VÖR server at URL (https://, on its Settings page) and install
+#                         the VÖR link, skill, MCP tool and vor-claude (no GPU, no model download)
+#   --code CODE           the pairing code (server: Settings → Devices and apps → Add a device)
+#   --link-port PORT      client only: the local link's port (default 18094)
+#   --no-mcp | --no-launcher   client only: leave out the MCP tool or vor-claude
 #
-# Run it again to upgrade: it keeps the model and settings.
+# Run it again to upgrade (or `vor update`): it keeps the model, settings and paired devices.
 set -euo pipefail
 
 REPO=Daanish-Alif/vor
@@ -28,6 +33,8 @@ main() {
   trap 'printf "\n%sError:%s the installer stopped unexpectedly (install.sh line %s). Run it again; it continues where it stopped.\n" "$E" "$R" "$LINENO" >&2' ERR
   parse_args "$@"
   banner
+  choose_mode
+  if [[ $MODE == client ]]; then client_install; finish_client; return; fi
   preflight
   questions
   summary
@@ -132,6 +139,7 @@ ask_path() {
 # ----------------------------------------------------------------------------------------------------------- options
 parse_args() {
   YES=0; DIR=; MODELS=; VERSION=; SOURCE=; ARCHIVE=; GGUF_DIR=; VOR_FILE=; PROFILE=; SKILL=; KEEP_GGUF=; TEST=yes
+  MODE=; CLIENT=; PAIR_CODE=; NO_MCP=; NO_LAUNCHER=; LINK_PORT=18094; CLIENT_UPDATE=
   while (($#)); do
     case $1 in
       --yes|-y) YES=1; shift ;;
@@ -147,7 +155,13 @@ parse_args() {
       --no-skill) SKILL=no; shift ;;
       --keep-gguf) KEEP_GGUF=yes; shift ;;
       --no-test) TEST=no; shift ;;
-      -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]:-/dev/null}" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+      --client) CLIENT=${2%/}; MODE=client; [[ $CLIENT =~ ^https:// ]] || die "--client: the address starts with https:// (see the server's Settings page)"; shift 2 ;;
+      --code) PAIR_CODE=$2; shift 2 ;;
+      --link-port) LINK_PORT=$2; shift 2 ;;
+      --client-update) MODE=client; CLIENT_UPDATE=yes; shift ;;   # vor update on a client: keep the pairing
+      --no-mcp) NO_MCP=yes; shift ;;
+      --no-launcher) NO_LAUNCHER=yes; shift ;;
+      -h|--help) sed -n '2,24p' "${BASH_SOURCE[0]:-/dev/null}" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
       *) die "unknown option $1 (see --help)" ;;
     esac
   done
@@ -155,7 +169,7 @@ parse_args() {
 
 banner() {
   printf '\n%sVÖR%s  %s\n' "$B" "$R" "$TAGLINE"
-  say "${D}This installs the VÖR Engine, a model and its launch profile for your user.$R"
+  say "${D}This installs VÖR for your user: the inference engine and client, or the client only.$R"
 }
 
 # --------------------------------------------------------------------------------------------------------- preflight
@@ -165,7 +179,7 @@ preflight() {
   WSL=no; grep -qi microsoft /proc/version 2>/dev/null && WSL=yes
   ok "Linux $(uname -r | cut -d- -f1)$([[ $WSL == yes ]] && echo ', inside WSL2')"
 
-  need_packages curl:curl tar:tar gzip:gzip sha256sum:coreutils awk:gawk python3:python3 @venv:python3-venv
+  need_packages curl:curl tar:tar gzip:gzip sha256sum:coreutils awk:gawk python3:python3 openssl:openssl @venv:python3-venv
 
   command -v nvidia-smi >/dev/null || die "no NVIDIA driver found (nvidia-smi is missing).$([[ $WSL == yes ]] &&
     echo ' In WSL2, install the NVIDIA driver on Windows; never inside WSL.')"
@@ -319,18 +333,25 @@ PY
 }
 
 # Launch profile (owner decision D28): a machine with the GPU and RAM a tuned profile was made for gets that profile
-# (C14 first); any other machine gets C14 with its memory settings computed at each start ("c14-this-machine").
+# (C14.1 first); any other machine gets C14.1 with its memory settings computed at each start ("c14.1-ctx256k-res32k-auto-vram<V>gb-ram<R>gb").
 choose_profile() {
-  if [[ $PROFILE == c14-this-machine ]]; then      # computed at install, so not in the release's profiles/
-    MACHINE_PROFILE=yes; PROFILE_FROM_FLAG=yes; PROFILE_WHY="C14 with memory settings computed for $VRAM_GB GB VRAM and $RAM_GIB GiB RAM"
+  # the name says what it is to every user: C14.1, fitted by the installer (not tuned), for this VRAM and RAM
+  AUTO_PROFILE="c14.1-ctx256k-res32k-auto-vram${VRAM_GB}gb-ram$(printf '%.0f' "$RAM_GIB")gb"
+  if [[ $PROFILE == c14-this-machine || $PROFILE == c14-auto-* || $PROFILE == c14.1-ctx256k-res32k-auto-* ]]; then   # computed at install, so not in the release's profiles/
+    PROFILE=$AUTO_PROFILE
+    MACHINE_PROFILE=yes; PROFILE_FROM_FLAG=yes; PROFILE_WHY="C14.1 with memory settings computed for $VRAM_GB GB VRAM and $RAM_GIB GiB RAM"
     return
   elif [[ -n $PROFILE ]]; then
     [[ -f $ROOT/profiles/$PROFILE.json ]] || die "no profile $PROFILE (installed: $(ls "$ROOT/profiles" | sed 's/\.json$//' | tr '\n' ' '))"
     PROFILE_WHY="chosen with --profile"; PROFILE_FROM_FLAG=yes; return
   fi
   local had; had=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['engine']['profile'])" "$DIR/config.json" 2>/dev/null) || had=
-  if [[ $had == c14-this-machine ]]; then          # an upgrade: the new version folder gets the file again
-    PROFILE=$had; MACHINE_PROFILE=yes; PROFILE_WHY="kept from your settings; recomputed for $VRAM_GB GB VRAM and $RAM_GIB GiB RAM"
+  case $had in   # profiles renamed when the conversation cache became standard (C4.2, C6.1, C14.1; C17 replaces the 8 GB starter)
+    c4.1-vram16gb-ram32gb) had=c4.2-ctx256k-res32k-vram16gb-ram32gb ;; c6-vram16gb-ram32gb) had=c6.1-ctx256k-res32k-vram16gb-ram32gb ;;
+    c14-vram16gb-ram32gb) had=c14.1-ctx256k-res32k-vram16gb-ram32gb ;; c4.1-vram8gb-ram64gb) had=c17-ctx256k-res24k-vram8gb-ram64gb ;;
+  esac
+  if [[ $had == c14-this-machine || $had == c14-auto-* || $had == c14.1-ctx256k-res32k-auto-* ]]; then   # an upgrade: the new version folder gets the file again
+    PROFILE=$AUTO_PROFILE; MACHINE_PROFILE=yes; PROFILE_WHY="kept from your settings; recomputed for $VRAM_GB GB VRAM and $RAM_GIB GiB RAM"
     say ""; ok "launch profile: $PROFILE ($PROFILE_WHY)"; return
   elif [[ -n $had && -f $ROOT/profiles/$had.json ]]; then
     PROFILE=$had; MACHINE_PROFILE=no; PROFILE_WHY="kept from your settings; vor profiles use NAME changes it"
@@ -349,23 +370,23 @@ choose_profile() {
     choose "Which launch profile? (all use the exact weights; they differ in speed and in how they share GPU, RAM and SSD)" 1 "${labels[@]}"
     PROFILE=${PROFILE_IDS[${tuned[$((CHOICE - 1))]}]}; PROFILE_WHY="tuned for this GPU and RAM"; MACHINE_PROFILE=no
   else
-    PROFILE=c14-this-machine; MACHINE_PROFILE=yes
-    PROFILE_WHY="C14 with memory settings computed for $VRAM_GB GB VRAM and $RAM_GIB GiB RAM"
+    PROFILE=$AUTO_PROFILE; MACHINE_PROFILE=yes
+    PROFILE_WHY="C14.1 with memory settings computed for $VRAM_GB GB VRAM and $RAM_GIB GiB RAM"
     say ""; ok "launch profile: $PROFILE_WHY (no tuned profile is made for this machine yet)"
   fi
 }
 
-# c14-this-machine.json: C14's ranking and exact math; the RAM budget is left to the engine, which plans it at each start
+# $AUTO_PROFILE.json: C14.1's ranking and exact math; the RAM budget is left to the engine, which plans it at each start
 # from the memory free then, keeping 1 GB for the system.
 write_machine_profile() {
-  local base; base=$(ls "$ROOT"/profiles/c14-*.json 2>/dev/null | grep -v this-machine | sed -n 1p)
-  [[ -n $base ]] || die "the release has no C14 profile to start from"
-  python3 - "$base" "$ROOT/profiles/c14-this-machine.json" "$VRAM_GB" "$RAM_GIB" "$GPU_NAME" <<'PY'
+  local base; base=$(ls "$ROOT"/profiles/c14.1-ctx*-res*-vram*.json 2>/dev/null | sed -n 1p)
+  [[ -n $base ]] || die "the release has no C14.1 profile to start from"
+  python3 - "$base" "$ROOT/profiles/$AUTO_PROFILE.json" "$VRAM_GB" "$RAM_GIB" "$GPU_NAME" "$AUTO_PROFILE" <<'PY'
 import json, sys
-base, out, vram, ram, gpu = sys.argv[1:]
+base, out, vram, ram, gpu, auto = sys.argv[1:]
 p = json.load(open(base))
-p["variant"], p["status"] = "c14-this-machine", "this-machine"
-p["note"] = (f"C14 for this machine ({gpu}, {vram} GB VRAM, {ram} GiB RAM), written by install.sh: C14's expert ranking "
+p["variant"], p["status"] = auto, "auto"
+p["note"] = (f"C14.1 for this machine ({gpu}, {vram} GB VRAM, {ram} GiB RAM), written by install.sh: C14.1's expert ranking "
              "and exact math, the RAM budget planned by the engine at each start. Not tuned on this machine.")
 p["hardware"] = {"vram_gb": int(vram), "ram_gib": float(ram), "reference": "this machine (computed, not tuned)"}
 p["engine"].pop("resident-budget-gib", None)
@@ -373,7 +394,135 @@ p["engine"]["ram-reserve-mib"] = 1024
 p.pop("fingerprint", None)
 json.dump(p, open(out, "w"), indent=1)
 PY
-  ok "profile c14-this-machine written ($ROOT/profiles/c14-this-machine.json)"
+  ok "profile $AUTO_PROFILE written ($ROOT/profiles/$AUTO_PROFILE.json)"
+}
+
+choose_mode() {
+  if [[ -n $MODE ]]; then return; fi
+  if [[ $YES == 1 ]]; then MODE=full; return; fi
+  choose "What do you want to install?" 1 \
+    "Inference engine + client: the VÖR engine, model and server on this machine (NVIDIA RTX 40 series GPU), plus the Claude Code tools" \
+    "Client only: the Claude Code tools (VÖR skill, VÖR MCP tool, vor-claude) for a VÖR server on your network (no GPU, no model download)"
+  MODE=$([[ $CHOICE == 1 ]] && echo full || echo client)
+}
+
+client_install() {
+  step "Checking this machine"
+  local missing=()
+  command -v python3 >/dev/null || missing+=(python3)
+  command -v curl    >/dev/null || missing+=(curl)
+  command -v tar     >/dev/null || missing+=(tar)
+  ((${#missing[@]} == 0)) || die "missing: ${missing[*]}; install them and run the installer again"
+  ok "python3, curl, tar"
+
+  step "Claude Code"
+  if command -v claude >/dev/null; then
+    ok "found: $(claude --version 2>/dev/null | head -1)"
+  else
+    choose "Claude Code is not installed. Install it now (Anthropic's official installer)?" 1 "Yes" "No: install only the VÖR files; add the MCP tool later"
+    if [[ $CHOICE == 1 ]]; then
+      curl -fsSL https://claude.ai/install.sh | bash || die "the Claude Code installer failed; install it from https://claude.com/claude-code and run this again"
+      export PATH="$HOME/.local/bin:$PATH"
+      command -v claude >/dev/null || die "Claude Code was installed but 'claude' is not on PATH; open a new terminal and run this again"
+      ok "Claude Code installed: log in by running 'claude' once"
+    else
+      warn "without Claude Code the MCP tool is not registered; run this installer again after installing it"
+    fi
+  fi
+
+  step "Getting the client files"
+  local src_dir
+  DIR=${DIR:-$HOME/.local/share/vor}
+  if [[ -f ${BASH_SOURCE[0]:-} && -f "$(dirname "${BASH_SOURCE[0]}")/integrations/claude-code/install.sh" ]]; then
+    src_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+  else
+    release_info
+    local tmp; tmp=$(mktemp -d)
+    say "  downloading the VÖR $TAG integration files..."
+    curl -fsSL -o "$tmp/vor.tar.gz" "https://github.com/$REPO/archive/refs/tags/$TAG.tar.gz" ||
+      die "download failed"
+    mkdir -p "$DIR/client-$TAG"
+    tar -xzf "$tmp/vor.tar.gz" -C "$DIR/client-$TAG" --strip-components=1 ||
+      die "extraction failed"
+    rm -rf "$tmp"
+    src_dir=$DIR/client-$TAG
+  fi
+  ok "integration files in $src_dir"
+
+  local linkcfg=${XDG_CONFIG_HOME:-$HOME/.config}/vor/link.json
+  if [[ $CLIENT_UPDATE == yes && -f $linkcfg ]]; then   # an update: the pairing stays
+    CLIENT=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['server'])" "$linkcfg")
+    LINK_PORT=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('port', 18094))" "$linkcfg")
+    ok "kept the pairing with $CLIENT"
+  else
+  step "Pairing with the server"
+  # asked only now, after the slow steps, so a fresh code does not run out while the installer works
+  if [[ -z $CLIENT ]]; then
+    open_tty
+    printf '\n%sVÖR server address (on its Settings page → Devices and apps, e.g. https://192.0.2.10:8094):%s ' "$B" "$R"
+    read -r CLIENT < "$TTY" || CLIENT=
+    [[ $CLIENT =~ ^https:// ]] || die "the address starts with https:// (a VÖR server on the network uses HTTPS; the address is on its Settings page)"
+    CLIENT=${CLIENT%/}
+  fi
+  ok "server: $CLIENT"
+  local tries=0
+  while true; do
+    if [[ -z $PAIR_CODE ]]; then
+      [[ $YES == 1 ]] && die "give --code CODE (on the server: Settings → Devices and apps → Add a device)"
+      open_tty
+      printf '\n%sOn the server open Settings → Devices and apps → Add a device, then type the code here:%s ' "$B" "$R"
+      read -r PAIR_CODE < "$TTY" || die "no answer: run the installer again"
+      [[ -n $PAIR_CODE ]] || continue
+    fi
+    if python3 "$src_dir/integrations/link/vor_link.py" pair --server "$CLIENT" --code "$PAIR_CODE" --name "$(uname -n)" --port "$LINK_PORT"; then
+      ok "paired"; break
+    fi
+    tries=$((tries + 1)); PAIR_CODE=
+    [[ $YES == 1 || $tries -ge 3 ]] && die "pairing failed: check the address and use a fresh code (each code works once, for 10 minutes)"
+    warn "pairing failed: make a fresh code on the server and try again"
+  done
+  fi
+
+  step "Starting the VÖR link"
+  python3 "$src_dir/integrations/link/vor_link.py" install-service ||
+    die "could not install the link service"
+  local waited=0
+  while (( waited < 15 )); do
+    if curl -fsS --max-time 2 http://127.0.0.1:$LINK_PORT/health >/dev/null 2>&1; then
+      ok "link running on http://127.0.0.1:$LINK_PORT"
+      break
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  if (( waited >= 15 )); then
+    warn "the link did not answer yet: start it with: python3 $src_dir/integrations/link/vor_link.py serve"
+  fi
+
+  step "Installing the client tools"
+  local args=(--remote http://127.0.0.1:$LINK_PORT --force --bin-dir "$HOME/.local/bin")
+  [[ $NO_MCP == yes ]]     && args+=(--no-mcp)
+  [[ $NO_LAUNCHER == yes ]] && args+=(--no-launcher)
+  "$src_dir/integrations/claude-code/install.sh" "${args[@]}" ||
+    die "the client install failed"
+  ok "client tools installed"
+  [[ -n ${TAG:-} ]] || TAG=$(git -C "$src_dir" describe --tags 2>/dev/null || echo source)
+  write_command client "$src_dir"
+  ok "command ~/.local/bin/vor (vor status, vor update)"
+}
+
+finish_client() {
+  step "Done"
+  say "  Server           $CLIENT"
+  say "  Link             http://127.0.0.1:$LINK_PORT"
+  say "                   any app: base URL http://127.0.0.1:$LINK_PORT/v1, any key"
+  say "  Use it           in Claude Code, ask it to 'use VÖR' or call the ask_vor tool"
+  say "                   ${B}vor-claude$R starts a whole Claude Code session on VÖR"
+  say "  Remove access    on the server, Settings → Devices and apps → Remove"
+  say "  Nothing else     no GPU driver, model or engine was installed on this machine"
+  say ""
+  say "  ${D}VÖR: $TAGLINE$R"
+  say ""
 }
 
 summary() {
@@ -450,6 +599,38 @@ extract() {
   ROOT=$DIR/$top
 }
 
+# ~/.local/bin/vor: `vor update` (manual only: nothing checks for updates by itself) runs tools/vor_update.py; on a
+# full install every other command is the engine, on a client the link's status. installed.json says which and the
+# version, so `vor update` knows what to fetch.
+write_command() {   # MODE: full | client;  TOOLS: the folder holding tools/vor_update.py
+  local mode=$1 tools=${2:-$DIR/current} f="$HOME/.local/bin/vor"
+  mkdir -p "$HOME/.local/bin" "$DIR"; rm -f "$f"
+  python3 - "$DIR/installed.json" "$mode" "${TAG:-unknown}" "$REPO" <<'PY'
+import json, sys
+out, mode, tag, repo = sys.argv[1:]
+open(out, "w").write(json.dumps({"mode": mode, "version": tag, "repo": repo}, indent=1) + "\n")
+PY
+  if [[ $mode == full ]]; then
+    cat > "$f" <<CMD
+#!/usr/bin/env bash
+# VÖR command (written by install.sh). vor update [--check] [--yes] [--version TAG]; everything else is the engine.
+case "\${1:-}" in update|upgrade) shift; exec python3 "$DIR/current/tools/vor_update.py" --home "$DIR" "\$@" ;; esac
+exec "$DIR/current/bin/vor" "\$@"
+CMD
+  else
+    cat > "$f" <<CMD
+#!/usr/bin/env bash
+# VÖR command on a client (written by install.sh). vor update [--check] [--yes]; vor status: the link and the server.
+case "\${1:-}" in
+  update|upgrade) shift; exec python3 "$tools/tools/vor_update.py" --home "$DIR" "\$@" ;;
+  status) exec python3 "$tools/integrations/link/vor_link.py" status ;;
+  *) echo "This computer has the VÖR client only (the engine runs on the server). Commands: vor status, vor update." >&2; exit 2 ;;
+esac
+CMD
+  fi
+  chmod +x "$f"
+}
+
 install_engine() {
   if [[ $ENGINE == source ]]; then
     step "Building VÖR from source"
@@ -471,7 +652,7 @@ install_engine() {
     ok "built"
   fi
   ln -sfn "$(basename "$ROOT")" "$DIR/current"
-  mkdir -p "$HOME/.local/bin" && ln -sfn "$DIR/current/bin/vor" "$HOME/.local/bin/vor"
+  write_command full
   ok "engine $TAG in $ROOT"
 }
 

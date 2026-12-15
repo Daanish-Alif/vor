@@ -9,12 +9,15 @@ overridden by an environment variable of the same name in capitals with a VOR_ p
 
   home          the VÖR install folder (bin/vor, profiles/, data/)
   model         the .vor model file
-  profile       the default profile (c14-vram16gb-ram32gb)
+  profile       the default profile (c14.1-ctx256k-res32k-vram16gb-ram32gb)
   port          loopback port (8094)
   memory_max    memory cap of the server's systemd scope (27G); "" runs without a scope
   lock          the run lock shared with other GPU jobs (one engine at a time)
   ld_library_path  extra library path for CUDA when it is not installed system-wide
   idle_s        stop the server after this many idle seconds (900)
+  remote        URL of a VÖR server on another machine (for example through an SSH tunnel); the skill then never
+                starts or stops a server
+  api_key       sent as a Bearer token, for a remote server that requires one
 
 The server binds 127.0.0.1 only. Progress goes to stderr; only the model's answer goes to stdout.
 """
@@ -23,8 +26,9 @@ from pathlib import Path
 
 CONFIG = Path(os.environ.get("VOR_CONFIG", Path.home() / ".config/vor/local.json"))
 STATE = Path(os.environ.get("VOR_STATE", Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "vor"))
-DEFAULTS = {"home": "", "model": "", "profile": "c14-vram16gb-ram32gb", "port": 8094, "memory_max": "27G",
-            "lock": str(STATE / "run.lock"), "ld_library_path": "", "idle_s": 900}
+DEFAULTS = {"home": "", "model": "", "profile": "c14.1-ctx256k-res32k-vram16gb-ram32gb", "port": 8094, "memory_max": "27G",
+            "lock": str(STATE / "run.lock"), "ld_library_path": "", "idle_s": 900,
+            "remote": "", "api_key": ""}
 
 
 def settings():
@@ -41,6 +45,11 @@ def settings():
 
 S = settings()
 HOME = Path(S["home"]).expanduser() if S["home"] else None
+REMOTE = S["remote"].rstrip("/")
+
+
+def base():
+    return REMOTE or f"http://127.0.0.1:{S['port']}"
 
 
 def log(msg):
@@ -78,7 +87,7 @@ def resolve(name):
     hits = [v for v, p in ps.items() if p.get("id") == name]
     if len(hits) == 1:
         return hits[0]
-    if S["profile"] in hits:                       # c14 with a tuned and a this-machine variant: the configured one
+    if S["profile"] in hits:                       # c14.1 with a tuned and an auto (c14.1-auto-…) variant: the configured one
         return S["profile"]
     die(f"unknown profile {name!r}; installed: {', '.join(ps) or 'none'}" if not hits else
         f"profile {name!r} has several variants ({', '.join(hits)}): name one")
@@ -139,9 +148,12 @@ def stop_foreign(f):
 
 
 def http(path, body=None, timeout=10):
-    req = urllib.request.Request(f"http://127.0.0.1:{S['port']}{path}",
+    headers = {"Content-Type": "application/json"}
+    if S["api_key"]:
+        headers["Authorization"] = f"Bearer {S['api_key']}"
+    req = urllib.request.Request(f"{base()}{path}",
                                  data=None if body is None else json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json"})
+                                 headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read() or b"{}")
 
@@ -332,14 +344,24 @@ def ask(a):
     if not prompt.strip() and not parts:
         die("nothing to ask")
     user = "\n".join(parts) + ("\n" if parts else "") + prompt
-    variant = resolve(a.profile or S["profile"])
-    ensure(variant, a.switch)
-    ctx = int(profiles()[variant]["engine"].get("max-context", 262144))
+    if REMOTE:
+        if a.profile:
+            log("--profile ignored: the remote server decides its profile")
+        if not ready():
+            die(f"the remote server {REMOTE} is not reachable or not loaded")
+        ctx = int(http("/health").get("max_context") or 262144)
+        variant = None
+        exp = False
+    else:
+        variant = resolve(a.profile or S["profile"])
+        ensure(variant, a.switch)
+        ctx = int(profiles()[variant]["engine"].get("max-context", 262144))
+        exp = experimental(variant)
     n = http("/v1/messages/count_tokens", {"messages": [{"role": "user", "content": user}],
                                            **({"system": a.system} if a.system else {})}, timeout=600).get("input_tokens", 0)
     if n + a.max_new + 64 > ctx:
         die(f"the prompt is {n:,} tokens; with max-new {a.max_new} it exceeds the {ctx:,}-token context (not truncated)")
-    log(f"profile {variant}, prompt {n:,} tokens, max-new {a.max_new}")
+    log(f"profile {variant or 'remote ' + REMOTE}, prompt {n:,} tokens, max-new {a.max_new}")
     messages = ([{"role": "system", "content": a.system}] if a.system else []) + [{"role": "user", "content": user}]
     body = {"messages": messages, "max_tokens": a.max_new, "temperature": 0, "stream": False,
             "reasoning_budget": -1 if a.think else 0}
@@ -347,9 +369,9 @@ def ask(a):
     try:
         r = http("/v1/chat/completions", body, timeout=7200)
     finally:
-        touch()
+        if not REMOTE:
+            touch()
     content = r["choices"][0]["message"].get("content") or ""
-    exp = experimental(variant)
     if a.file and not a.raw and (not exp or a.normalize):
         if exp:
             log("edit-header normalization on an experimental profile; the raw answer is kept in last_raw.txt")
@@ -366,6 +388,10 @@ def ask(a):
 
 
 def status():
+    if REMOTE:
+        r = ready()
+        return {"running": r, "ready": r, "remote": REMOTE, "endpoint": REMOTE, "profile": None,
+                "busy": busy(), "held": False}
     f = foreign()
     if f:
         return {"running": True, "ready": ready(), "profile": f.get("profile"), "started_by": "hand", "pid": f["pid"],
@@ -387,7 +413,8 @@ def check():
            "engine": str(vor) if vor and vor.exists() else None,
            "model": S["model"] if S["model"] and Path(S["model"]).exists() else None,
            "profiles": sorted(profiles()) if HOME else [], "default_profile": S["profile"], "port": S["port"],
-           "lock": S["lock"], "memory_max": S["memory_max"] or None}
+           "lock": S["lock"], "memory_max": S["memory_max"] or None,
+           "remote": REMOTE or None}
     if vor and vor.exists():
         env = dict(os.environ, **({"LD_LIBRARY_PATH": S["ld_library_path"]} if S["ld_library_path"] else {}))
         r = subprocess.run([str(vor), "--version"], capture_output=True, text=True, env=env)
@@ -422,13 +449,21 @@ def main():
     if a.cmd == "ask":
         ask(a)
     elif a.cmd == "start":
+        if REMOTE:
+            if not ready():
+                die(f"the remote server {REMOTE} is not reachable or not loaded")
+            print(json.dumps({"running": True, "profile": S["profile"], "experimental": False,
+                              "endpoint": REMOTE, "remote": True}))
+            return
         variant = resolve(a.profile or S["profile"])
         ensure(variant, a.switch, a.primary)
         if a.hold_pid:
             (STATE / "hold").write_text(f"{a.hold_pid}\n")
         print(json.dumps({"running": True, "profile": variant, "experimental": experimental(variant),
-                          "endpoint": f"http://127.0.0.1:{S['port']}"}))
+                          "endpoint": base()}))
     elif a.cmd == "stop":
+        if REMOTE:
+            die("the server is remote; stop it on its own machine")
         s = state()
         if s and alive(s["pid"]) and busy() and not a.force:
             die("a request is running; retry later or use stop --force")

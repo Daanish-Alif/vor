@@ -14,6 +14,7 @@ import time
 import uuid
 from contextlib import closing
 from dataclasses import replace
+import ssl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -34,7 +35,8 @@ from serve.frontend import anthropic_to_messages, forced_call, openai_to_message
 from serve.api.openai import checked_n, checked_return_progress, checked_stream_options, finish_reason, openai_chunks, openai_collect
 from serve.api.responses import ResponsesError
 from serve.prompt import CTX_SLACK, PromptText, primed
-from serve.security import host_allowed, host_names_for, key_matches, origin_allowed, peer_of, remote_reason
+from serve.security import (host_allowed, host_names_for, key_matches, loopback_peer, origin_allowed, peer_of,
+                            remote_reason)
 from serve.live import AnswerNowRefused
 from serve.monitor import clear as clear_monitor, gather
 from serve.router import POOL_PREFIX_CHARS, Router
@@ -156,6 +158,19 @@ def starting_guard(method):
 def make_handler(target: Service | Router):
     router = target if isinstance(target, Router) else Router([target])
     shared = router.shared                                  # the settings every model shares
+    # LAN security (serve/devices.py); a server built without it (tests, embedding) has no devices and no TLS
+    from serve.devices import Lockout
+    for k, v in (("devices", None), ("tls", None), ("tls_fingerprint", None)):
+        if not hasattr(shared, k):
+            setattr(shared, k, v)
+    if getattr(shared, "lockout", None) is None:
+        shared.lockout = Lockout()
+
+    def n_paired() -> int:
+        return shared.devices.count() if shared.devices is not None else 0
+
+    def device_match(given: str):
+        return shared.devices.match(given) if given and shared.devices is not None else None
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.0"                       # SSE ends by closing the connection
@@ -501,22 +516,59 @@ def make_handler(target: Service | Router):
             self.wfile.write(body)
 
         def _settings_allowed(self) -> bool:
-            """Settings: with an API key, the key (checked before); without one, only from this computer."""
-            if shared.api_key:
+            """Settings and devices: from this computer, or with the server's own API key (checked before). A paired
+            device's or app's key reaches the model, never the settings."""
+            if loopback_peer(self.client_address[0]):
                 return True
-            if self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            if shared.api_key and getattr(self, "_auth_kind", None) == "api_key":
                 return True
             self._json(403, {"error": {"type": "forbidden", "message":
-                             "settings can be changed only from this computer, or with an API key"}})
+                             "settings can be changed only from this computer, or with the server's API key"}})
+            return False
+
+        def _small_json(self) -> dict:
+            """A small JSON object body (at most 4096 bytes): the pairing and device routes."""
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 4096:
+                raise ValueError("request body too large")
+            req = json.loads(self._read(n) or b"{}") if n else {}
+            if not isinstance(req, dict):
+                raise ValueError("send a JSON object")
+            return req
+
+        def _key_ok(self) -> bool:
+            """Silent key check: same matching as _authorized, no response, no lockout."""
+            auth = self.headers.get("Authorization", "")
+            given = auth[7:].strip() if auth.lower().startswith("bearer ") else self.headers.get("x-api-key", "")
+            if shared.api_key and key_matches(given, shared.api_key):
+                return True
+            if device_match(given):
+                return True
             return False
 
         def _authorized(self) -> bool:
-            if not shared.api_key:
-                return True
+            self._auth_kind = None                          # per request: a kept-open connection carries the handler
+            peer = peer_of(self.client_address)
+            remaining = shared.lockout.blocked(peer)
+            if remaining:
+                self._json(429, {"error": {"type": "rate_limit_error",
+                             "message": f"too many failed attempts from this address; try again in {int(remaining / 60) + 1} minutes"}})
+                return False
             auth = self.headers.get("Authorization", "")
             given = auth[7:].strip() if auth.lower().startswith("bearer ") else self.headers.get("x-api-key", "")
-            if key_matches(given, shared.api_key):
+            # without a hand-set API key: open when nothing is paired, and programs on this computer stay trusted
+            if not shared.api_key and (n_paired() == 0 or loopback_peer(self.client_address[0])):
                 return True
+            if shared.api_key and key_matches(given, shared.api_key):
+                shared.lockout.success(peer)
+                self._auth_kind = "api_key"
+                return True
+            if device_match(given):
+                shared.lockout.success(peer)
+                self._auth_kind = "device"
+                return True
+            if given:
+                shared.lockout.failure(peer)
             self._json(401, {"error": {"type": "authentication_error", "message": "missing or wrong API key"}})
             return False
 
@@ -556,6 +608,13 @@ def make_handler(target: Service | Router):
                 return
             if path in ("/chat", "/settings"):              # inert without the APIs behind them, so they need no key
                 return self._page(path[1:] + ".html")
+            if path == "/api/devices":
+                if shared.devices is None:
+                    return self._json(404, {"error": {"message": "not available on this server"}})
+                if self._authorized() and self._settings_allowed():
+                    self._json(200, {"devices": shared.devices.list(), "code": shared.devices.code_status(),
+                                     "fingerprint": shared.tls_fingerprint, "https": shared.tls is not None})
+                return
             if path == "/api/settings":
                 if self._authorized() and self._settings_allowed():
                     from serve import settings as settings_mod
@@ -642,6 +701,9 @@ def make_handler(target: Service | Router):
                                             "progress": pct / 100.0 if isinstance(pct, (int, float)) else None,
                                             "message": message},
                                       {"Retry-After": str(RETRY_AFTER_S)})
+                if (shared.api_key or n_paired() > 0) and not self._key_ok():
+                    if not loopback_peer(self.client_address[0]):
+                        return self._json(200, {"service": "vor", "status": "ok", "auth": "required", "pairing": True})
                 self._json(200, body)
             elif path == "/status":
                 if not self._authorized():                  # it shows the last answer's tail
@@ -704,8 +766,43 @@ def make_handler(target: Service | Router):
 
         @starting_guard
         def do_POST(self):
+            path = request_path(self.path)
+            if path == "/api/pair":
+                if shared.devices is None:
+                    return self._json(404, {"error": {"message": "pairing is not available on this server"}})
+                peer = peer_of(self.client_address)
+                remaining = shared.lockout.blocked(peer)
+                if remaining:
+                    return self._json(429, {"error": {"type": "rate_limit_error",
+                                 "message": f"too many failed attempts from this address; try again in {int(remaining / 60) + 1} minutes"}})
+                try:
+                    req = self._small_json()
+                    if not isinstance(req, dict):
+                        raise ValueError("send a JSON object")
+                    entry, key = shared.devices.pair(str(req.get("code", "")), str(req.get("name", "")), peer)
+                    shared.lockout.success(peer)
+                    self._json(200, {"key": key, "id": entry["id"], "name": entry["name"],
+                                     "fingerprint": shared.tls_fingerprint})
+                except ValueError as e:
+                    shared.lockout.failure(peer)
+                    self._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
+                return
             if not self._authorized():
                 return
+            if path in ("/api/devices/code", "/api/devices/app", "/api/devices/remove"):
+                if shared.devices is None or not self._settings_allowed():
+                    return
+                try:
+                    req = self._small_json()
+                    if path == "/api/devices/code":
+                        code, expires = shared.devices.new_code()
+                        return self._json(200, {"code": code, "expires": expires})
+                    if path == "/api/devices/app":
+                        entry, key = shared.devices.add(str(req.get("name", "")), "app")
+                        return self._json(200, {"key": key, "device": entry})
+                    return self._json(200, {"removed": shared.devices.remove(str(req.get("id", "")))})
+                except ValueError as e:
+                    return self._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
             path = request_path(self.path)   # clients post /v1/messages?beta=true
             if (path.startswith("/v1/") or path in ("/tokenize", "/detokenize")) and self._foreign_page():
                 return
@@ -1713,6 +1810,35 @@ class Server(ThreadingHTTPServer):
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], ConnectionError):   # a hang-up needs no stack trace
             super().handle_error(request, client_address)
+
+    def finish_request(self, request, client_address):
+        if self.router is not None and getattr(self.router.shared, 'tls', None) is not None:
+            shared = self.router.shared
+            try:
+                request.settimeout(10)
+                b = request.recv(1, socket.MSG_PEEK)
+            except OSError:
+                request.close()
+                return
+            if not b:
+                request.close()
+                return
+            if b == b'\x16':
+                try:
+                    request = shared.tls.wrap_socket(request, server_side=True)
+                except (ssl.SSLError, OSError):
+                    request.close()
+                    return
+                request.settimeout(None)
+            else:
+                if not loopback_peer(client_address[0]):     # plain HTTP only from this computer
+                    try:
+                        request.sendall(b'HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nuse https://\n')
+                    except OSError:
+                        pass
+                    request.close()
+                    return
+        super().finish_request(request, client_address)
 
 
 def serve(target: Service | Router, host="127.0.0.1", port=8080) -> ThreadingHTTPServer:

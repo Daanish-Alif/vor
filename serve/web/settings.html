@@ -39,6 +39,12 @@
     </section>
 
     <section>
+      <h3>RAM budget</h3>
+      <p class="dim small">How much RAM the model may use, in GiB. Lower it if you run other programs alongside VÖR; empty uses the profile's own (shown greyed).</p>
+      <input id="ram" type="number" min="4" max="1024" step="1">
+    </section>
+
+    <section>
       <h3>Defaults for requests</h3>
       <p class="dim small">Used when a request does not set them. Chat and other clients can still choose their own.</p>
       <div class="grid">
@@ -59,6 +65,34 @@
         <label class="check"><input type="checkbox" id="nokey"> No API key</label>
       </div>
       <p class="dim small" id="keystate"></p>
+    </section>
+
+    <section id="devices-section" hidden>
+      <h3>Devices and apps</h3>
+      <p class="dim small">Other computers reach this server only with their own key. Pair a computer that runs the VÖR client, or add a key for an app such as Hermes or OpenClaw. Removing one cuts it off at once.</p>
+      <p class="dim small" id="devices-https-note" hidden>Network access is off: this server answers only this computer. Turn it on above to use devices and apps.</p>
+      <div id="devices-fingerprint" hidden>
+        <p class="dim small">Server fingerprint</p>
+        <p><span id="devices-fp" style="font-family:monospace"></span></p>
+        <p class="dim small">The VÖR client shows the same fingerprint when it pairs.</p>
+      </div>
+      <div class="row actions">
+        <button type="button" class="btn" id="devices-add-device">Add a device</button>
+        <button type="button" class="btn" id="devices-add-app">Add an app</button>
+      </div>
+      <div id="devices-code" hidden>
+        <p id="devices-code-display" style="font-family:monospace;font-size:1.6em;letter-spacing:.1em;margin:.5em 0"></p>
+        <p class="dim small" id="devices-code-info"></p>
+        <p class="dim small" id="devices-code-timer"></p>
+      </div>
+      <div id="devices-app-key" hidden>
+        <div class="row" style="gap:.5em;align-items:center;margin:.5em 0">
+          <input id="devices-app-key-value" type="text" readonly style="flex:1;font-family:monospace">
+          <button type="button" class="btn" id="devices-app-key-copy">Copy</button>
+        </div>
+        <p class="dim small" id="devices-app-key-info"></p>
+      </div>
+      <div id="devices-list"></div>
     </section>
 
     <div class="row actions">

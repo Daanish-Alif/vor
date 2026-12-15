@@ -17,7 +17,7 @@ from pathlib import Path
 
 from serve import ROOT
 
-STATUS_ORDER = {"default": 0, "this-machine": 1, "stable": 2, "experimental": 3, "untuned": 4}
+STATUS_ORDER = {"default": 0, "auto": 1, "this-machine": 1, "stable": 2, "experimental": 3, "untuned": 4}
 
 
 def profile_dir(root: Path = ROOT) -> Path:
