@@ -271,7 +271,8 @@ def _make_handler(link: dict[str, Any]) -> type[BaseHTTPRequestHandler]:
 
             # Forward response headers (minus hop-by-hop)
             for hdr, val in resp.getheaders():
-                if hdr.lower() not in _STRIP_RESP:
+                # never pass on a line break: it could split the response to the app (header injection)
+                if hdr.lower() not in _STRIP_RESP and not any(c in hdr + val for c in "\r\n\0"):
                     self.send_header(hdr, val)
 
             self.send_header("Connection", "close")
