@@ -15,7 +15,7 @@
   <a href="https://github.com/Daanish-Alif/vor/releases"><b>Releases</b></a>
 </p>
 
-VÖR runs large mixture-of-experts LLMs on your own NVIDIA GPU at 256K context without trading intelligence to make them fit: the weights you choose are the weights that run; experts are placed across GPU VRAM, system RAM and NVMe SSD.
+VÖR runs large mixture-of-experts LLMs on your own NVIDIA GPU, with contexts up to 1M tokens, without trading intelligence to make them fit: the weights you choose are the weights that run; experts are placed across GPU VRAM, system RAM and NVMe SSD.
 
 > [!NOTE]
 > v0.1.0-alpha.3 is an alpha. Linux x86-64 with an NVIDIA RTX 40 series (Ada, sm_89) GPU is the tested target; Linux in WSL2 works and is being validated; native Windows is planned.
@@ -80,7 +80,7 @@ A conversation cache in RAM and on disk brings a returning conversation back in 
 |---|---|
 | Generation | ~75 tokens/s |
 | Prompt processing | 3,200+ tokens/s (55,000-token prompt) |
-| Context | 256K |
+| Context | up to 1M tokens (256K in the released profiles) |
 | Model | Qwen4-35B-A3B, 8-bit, exact weights |
 
 <sub>Measured with v0.1.0-alpha.2 on Test bench A (16 GB RTX 40 series GPU, 32 GB RAM). 8 GB laptop GPUs run it too, with the C17 profile.</sub>
