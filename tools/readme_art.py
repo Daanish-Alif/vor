@@ -112,7 +112,7 @@ def render_banner(output_path: Path) -> None:
     # Measure panel width from longest text + padding
     panel_title_w = font_bar_label.getlength(panel_title) + (len(panel_title) - 1) * 3
     bar_text_w = max(
-        font_bar_text.getlength(title) + font_bar_result.getlength(" · ") + font_bar_result.getlength(sub)
+        font_bar_text.getlength(title) + font_bar_text.getlength(": ") + font_bar_result.getlength(sub)
         for _, title, sub in bar_data
     )
     bar_w = int(max(panel_title_w, bar_text_w + bar_pad_left * 2))
@@ -186,9 +186,10 @@ def render_banner(output_path: Path) -> None:
             fill=fill_color,
             outline=PANEL_BORDER,
         )
-        # Two-part line: bold tier name + regular result, vertically centred
+        # Two-part line: bold tier name + colon + regular result, vertically centred
         title_text = title
-        result_text = f" · {sub}"
+        colon_text = ": "
+        result_text = sub
         cap_height = -font_bar_text.getbbox("H", anchor="ls")[1]
         baseline_y = by + bar_h // 2 + cap_height // 2
         tx = bar_x + bar_pad_left
@@ -200,6 +201,14 @@ def render_banner(output_path: Path) -> None:
             anchor="ls",
         )
         tx += font_bar_text.getlength(title_text)
+        draw.text(
+            (tx, baseline_y),
+            colon_text,
+            font=font_bar_text,
+            fill=TEXT_PRIMARY,
+            anchor="ls",
+        )
+        tx += font_bar_text.getlength(colon_text)
         draw.text(
             (tx, baseline_y),
             result_text,
