@@ -92,39 +92,30 @@ def render_banner(output_path: Path) -> None:
     img_height = feature_bottom + 64
 
     # --- Right side: expert placement panel ---
-    bar_h = 92
-    bar_gap = 18
+    bar_h = 84
+    bar_gap = 20
     bar_radius = 4
-    num_bars = 3
-    bar_pad_left = 16
+    num_bars = 2
+    bar_pad_left = 24
 
-    font_bar_label = load_font(OXANIUM_PATH, 20)
-    panel_title = "EXPERT PLACEMENT · RANKED BY MEASURED ROUTING"
+    font_bar_label = load_font(OXANIUM_PATH, 22, weight=600)
+    panel_title = "EXPERT PLACEMENT"
 
-    font_bar_title = load_font(OXANIUM_PATH, 24, weight=700)
-    font_bar_sub = load_font(JURA_PATH, 20, weight=500)
-    font_footnote = load_font(JURA_PATH, 18)
+    font_bar_text = load_font(OXANIUM_PATH, 30, weight=700)
+    font_bar_result = load_font(JURA_PATH, 30, weight=500)
 
     bar_data = [
-        (ACCENT, "GPU VRAM", "most-routed experts + the live 32K-token window", TEXT_PRIMARY),
-        ("#2D5BB8", "SYSTEM RAM", "next by rank, computed in place on the CPU", TEXT_PRIMARY),
-        ("#172438", "NVMe SSD", "the rare tail, read only when the router picks it", TEXT_SECONDARY),
+        (ACCENT, "GPU VRAM", "~85% of expert calls"),
+        ("#2D5BB8", "System RAM + CPU", "~15%, computed in place"),
     ]
 
-    footnote_text = "Two rankings: general use picks the GPU set, coding orders RAM and SSD."
-
-    # Measure panel width from longest text + 32 px padding
+    # Measure panel width from longest text + padding
     panel_title_w = font_bar_label.getlength(panel_title) + (len(panel_title) - 1) * 3
     bar_text_w = max(
-        font_bar_title.getlength(title)
-        for _, title, _, _ in bar_data
+        font_bar_text.getlength(title) + font_bar_result.getlength(" · ") + font_bar_result.getlength(sub)
+        for _, title, sub in bar_data
     )
-    bar_sub_w = max(
-        font_bar_sub.getlength(sub)
-        for _, _, sub, _ in bar_data
-    )
-    footnote_w = font_footnote.getlength(footnote_text)
-    bar_w = int(max(panel_title_w, bar_text_w + 32, bar_sub_w + 32, footnote_w))
+    bar_w = int(max(panel_title_w, bar_text_w + bar_pad_left * 2))
 
     # Layout: left column at x=96; panel left = max(1132, widest left text + 48);
     # image width = panel left + panel width + 96
@@ -132,9 +123,9 @@ def render_banner(output_path: Path) -> None:
     bar_x = max(1132, int(left_max_right) + 48)
     img_width = bar_x + bar_w + 96
 
-    # Vertical layout: title + 24px gap + bars + 14px + footnote
-    title_h = 20
-    total_panel_h = title_h + 24 + num_bars * bar_h + (num_bars - 1) * bar_gap + 14 + 18
+    # Vertical layout: title + 24px gap + bars
+    title_h = 22
+    total_panel_h = title_h + 24 + num_bars * bar_h + (num_bars - 1) * bar_gap
     panel_top = (img_height - total_panel_h) // 2
     bars_top = panel_top + title_h + 24
 
@@ -187,7 +178,7 @@ def render_banner(output_path: Path) -> None:
     )
 
     # Expert placement bars
-    for i, (fill_color, title, sub, sub_color) in enumerate(bar_data):
+    for i, (fill_color, title, sub) in enumerate(bar_data):
         by = bars_top + i * (bar_h + bar_gap)
         draw.rounded_rectangle(
             [bar_x, by, bar_x + bar_w, by + bar_h],
@@ -195,32 +186,27 @@ def render_banner(output_path: Path) -> None:
             fill=fill_color,
             outline=PANEL_BORDER,
         )
-        # Two lines vertically centred with 6 px between them
-        line1_h = 24
-        line2_h = 20
-        total_text_h = line1_h + 6 + line2_h
-        text_top = by + (bar_h - total_text_h) // 2
+        # Two-part line: bold tier name + regular result, vertically centred
+        title_text = title
+        result_text = f" · {sub}"
+        cap_height = -font_bar_text.getbbox("H", anchor="ls")[1]
+        baseline_y = by + bar_h // 2 + cap_height // 2
+        tx = bar_x + bar_pad_left
         draw.text(
-            (bar_x + bar_pad_left, text_top),
-            title,
-            font=font_bar_title,
+            (tx, baseline_y),
+            title_text,
+            font=font_bar_text,
             fill=TEXT_PRIMARY,
+            anchor="ls",
         )
+        tx += font_bar_text.getlength(title_text)
         draw.text(
-            (bar_x + bar_pad_left, text_top + line1_h + 6),
-            sub,
-            font=font_bar_sub,
-            fill=sub_color,
+            (tx, baseline_y),
+            result_text,
+            font=font_bar_result,
+            fill=TEXT_PRIMARY,
+            anchor="ls",
         )
-
-    # Footnote
-    last_bar_bottom = bars_top + num_bars * bar_h + (num_bars - 1) * bar_gap
-    draw.text(
-        (bar_x, last_bar_bottom + 14),
-        footnote_text,
-        font=font_footnote,
-        fill=LABEL_MUTED,
-    )
 
     img.save(str(output_path), optimize=True)
 
